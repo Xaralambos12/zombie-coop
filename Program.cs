@@ -1,4 +1,6 @@
-﻿using System.Net.WebSockets;
+﻿using System.Buffers;
+using System.Collections.Concurrent;
+using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 
@@ -15,6 +17,9 @@ app.UseStaticFiles();
 
 var multiGame = new Game(solo: false);   // one shared lobby for everyone who picks Multiplayer
 _ = multiGame.RunAsync(app.Lifetime.ApplicationStopping);
+
+// Zombie Co-op leaderboard; ?mode=solo or ?mode=multi (separate boards)
+app.MapGet("/api/zombie/leaderboard", (string? mode) => Results.Json(Leaderboard.Top(mode == "solo", 20)));
 
 app.Map("/ws", async ctx =>
 {
@@ -43,6 +48,39 @@ app.Run();
 
 // ---------------------------------------------------------------------------
 
+record Member(string Name, int Score);
+record RunEntry(int Score, int Stage, bool Solo, string Date, List<Member> Members);
+
+// Best runs, kept in a JSON file next to the program (set LEADERBOARD_PATH to store it elsewhere)
+static class Leaderboard
+{
+    static readonly string PathFile = Environment.GetEnvironmentVariable("LEADERBOARD_PATH")
+        ?? Path.Combine(AppContext.BaseDirectory, "leaderboard.json");
+    static readonly object L = new();
+    static readonly List<RunEntry> List = Load();
+
+    static List<RunEntry> Load()
+    {
+        try { if (File.Exists(PathFile)) return JsonSerializer.Deserialize<List<RunEntry>>(File.ReadAllText(PathFile)) ?? new(); }
+        catch { }
+        return new();
+    }
+
+    public static void Add(RunEntry e)
+    {
+        lock (L)
+        {
+            List.Add(e);
+            // Solo and Multiplayer are separate boards: keep the best 50 of each
+            var keep = List.GroupBy(x => x.Solo).SelectMany(g => g.OrderByDescending(x => x.Score).Take(50)).OrderByDescending(x => x.Score).ToList();
+            List.Clear(); List.AddRange(keep);
+            try { File.WriteAllText(PathFile, JsonSerializer.Serialize(List)); } catch { }
+        }
+    }
+
+    public static List<RunEntry> Top(bool solo, int n) { lock (L) return List.Where(x => x.Solo == solo).OrderByDescending(x => x.Score).Take(n).ToList(); }
+}
+
 class Client
 {
     public int Id;
@@ -50,6 +88,9 @@ class Client
     public Player? Player;      // null until "join" received
     public long LastChatMs, LastPauseMs;
     int _busy;
+    readonly ConcurrentQueue<byte[]> _priority = new();   // small must-deliver messages (e.g. ping replies)
+
+    public void SendPriority(byte[] data) => _priority.Enqueue(data);
 
     // Latest-snapshot-wins: if the previous send is still in flight, skip this one.
     public void TrySend(byte[] data)
@@ -58,7 +99,12 @@ class Client
         if (Interlocked.CompareExchange(ref _busy, 1, 0) != 0) return;
         _ = Task.Run(async () =>
         {
-            try { await Ws.SendAsync(data, WebSocketMessageType.Text, true, CancellationToken.None); }
+            try
+            {
+                while (_priority.TryDequeue(out var pm))
+                    await Ws.SendAsync(pm, WebSocketMessageType.Text, true, CancellationToken.None);
+                await Ws.SendAsync(data, WebSocketMessageType.Text, true, CancellationToken.None);
+            }
             catch { }
             finally { Interlocked.Exchange(ref _busy, 0); }
         });
@@ -72,7 +118,7 @@ class Player
     public float X, Y, Angle;
     public int Hp = 100;
     public int Color;
-    public int Kills;
+    public int Kills, Score;
     public bool Alive = true;
     public float MoveX, MoveY;
     public bool Run, Fire, Auto;
@@ -93,9 +139,17 @@ class Player
 
 class Zombie
 {
+    public int Id;
     public float X, Y;
     public float Hp, MaxHp;
     public float Speed;
+    public float R = 14;
+}
+
+class Boss : Zombie
+{
+    public float FireCd = 1.5f;
+    public int Volley;
 }
 
 class Bullet
@@ -104,6 +158,11 @@ class Bullet
     public int Pierce;
     public List<Zombie>? Hit;
     public Player Owner = null!;
+}
+
+class EnemyBullet
+{
+    public float X, Y, Dx, Dy, Dist;
 }
 
 class ChatMsg
@@ -127,9 +186,11 @@ class Game
     // caps per upgrade id: 0 maxHP, 1 damage, 2 fire rate, 3 speed, 4 pierce, 5 extra bullet, 6 regen, 7 range
     static readonly int[] UpgradeCaps = { 10, 10, 10, 8, 4, 3, 5, 5 };
     const float ArenaW = 2000, ArenaH = 1400;
-    const float PlayerR = 14, ZombieR = 14;
+    const float PlayerR = 14, ZombieR = 14, BossR = 42;
     const float WalkSpeed = 170, RunSpeed = 290;
     const float BulletSpeed = 950;
+    const float EnemyBulletSpeed = 260, EnemyBulletRange = 1300, EnemyBulletR = 7;
+    const int ScorePerKill = 10, ScorePerWave = 100, BossKillCredit = 50;
     const int MaxZombiesAlive = 150;
     static readonly int[] SpawnPerSecond = { 0, 1, 2, 4, 7 };   // index = player count
 
@@ -141,15 +202,21 @@ class Game
     readonly List<Client> _clients = new();
     readonly List<Zombie> _zombies = new();
     readonly List<Bullet> _bullets = new();
+    readonly List<EnemyBullet> _enemyBullets = new();
     readonly Random _rng = new();
 
     Phase _phase = Phase.Lobby;
-    int _stage = 1, _kills, _nextId = 1;
+    int _stage = 1, _kills, _nextId = 1, _nextZid = 1;
     float _spawnAcc, _timer;
     bool _paused;
     string _pausedBy = "";
+    Boss? _boss;
+    bool _bossSpawned;
+    readonly List<Member> _departed = new();   // players who left during the current run (their score still counts for the team)
+    bool _recorded;
     readonly List<ChatMsg> _chat = new();
     int _chatSeq;
+    readonly ArrayBufferWriter<byte> _buf = new(32768);
 
     // ---------------- networking ----------------
 
@@ -172,7 +239,7 @@ class Game
             await ws.CloseAsync(WebSocketCloseStatus.PolicyViolation, "Lobby full", CancellationToken.None);
             return;
         }
-        c.TrySend(Encoding.UTF8.GetBytes($"{{\"t\":\"welcome\",\"id\":{c.Id}}}"));
+        c.SendPriority(Encoding.UTF8.GetBytes($"{{\"t\":\"welcome\",\"id\":{c.Id}}}"));
 
         var buf = new byte[2048];
         try
@@ -189,7 +256,16 @@ class Game
         catch { }
         finally
         {
-            lock (_lock) { _clients.Remove(c); }
+            lock (_lock)
+            {
+                _clients.Remove(c);
+                // keep a leaver's score in the team's total; if the last player leaves mid-run, the run is recorded now
+                if (c.Player != null && (_phase == Phase.Playing || _phase == Phase.StageClear))
+                {
+                    _departed.Add(new Member(c.Player.Name, c.Player.Score));
+                    if (Players().Count == 0) RecordRun();
+                }
+            }
             try { await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "", CancellationToken.None); } catch { }
         }
     }
@@ -201,6 +277,11 @@ class Game
         {
             switch (type)
             {
+                case "ping":
+                    // echo the client's timestamp so it can measure round-trip time
+                    c.SendPriority(Encoding.UTF8.GetBytes($"{{\"t\":\"pong\",\"ts\":{Num(m, "ts").ToString(System.Globalization.CultureInfo.InvariantCulture)}}}"));
+                    break;
+
                 case "join":
                     if (c.Player != null) return;
                     var name = m.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
@@ -313,7 +394,8 @@ class Game
     void StartGame()
     {
         _stage = 1;
-        foreach (var p in Players()) { p.Kills = 0; p.Lv = new int[UpgradeCount]; p.Offers = Array.Empty<int>(); SpawnPlayer(p); }
+        _departed.Clear(); _recorded = false;
+        foreach (var p in Players()) { p.Kills = 0; p.Score = 0; p.Lv = new int[UpgradeCount]; p.Offers = Array.Empty<int>(); SpawnPlayer(p); }
         BeginStage();
     }
 
@@ -321,8 +403,21 @@ class Game
     {
         _phase = Phase.Playing;
         _kills = 0; _spawnAcc = 0;
-        _zombies.Clear(); _bullets.Clear();
+        _boss = null; _bossSpawned = false;
+        _zombies.Clear(); _bullets.Clear(); _enemyBullets.Clear();
         foreach (var p in Players()) SpawnPlayer(p);
+    }
+
+    // Save the finished run (team score + who was on the team) to the leaderboard, once per run
+    void RecordRun()
+    {
+        if (_recorded) return;
+        _recorded = true;
+        var members = Players().Select(p => new Member(p.Name, p.Score)).Concat(_departed).OrderByDescending(x => x.Score).ToList();
+        _departed.Clear();
+        int total = members.Sum(x => x.Score);
+        if (total <= 0) return;
+        Leaderboard.Add(new RunEntry(total, _stage, _solo, DateTime.UtcNow.ToString("yyyy-MM-dd"), members));
     }
 
     void Step()
@@ -332,7 +427,7 @@ class Game
         if (_phase == Phase.Lobby) return;
 
         // everyone left a running game: reset to an empty lobby
-        if (players.Count == 0) { _phase = Phase.Lobby; _paused = false; _zombies.Clear(); _bullets.Clear(); return; }
+        if (players.Count == 0) { _phase = Phase.Lobby; _paused = false; _zombies.Clear(); _bullets.Clear(); _enemyBullets.Clear(); _boss = null; return; }
 
         if (_phase == Phase.StageClear)
         {
@@ -349,7 +444,7 @@ class Game
         if (_phase == Phase.GameOver)
         {
             _timer -= Dt;
-            if (_timer <= 0) { _phase = Phase.Lobby; _zombies.Clear(); _bullets.Clear(); foreach (var p in players) SpawnPlayer(p); }
+            if (_timer <= 0) { _phase = Phase.Lobby; _zombies.Clear(); _bullets.Clear(); _enemyBullets.Clear(); _boss = null; foreach (var p in players) SpawnPlayer(p); }
             return;
         }
 
@@ -406,6 +501,9 @@ class Game
             if (_zombies.Count < MaxZombiesAlive) SpawnZombie(players);
         }
 
+        // kill target reached: the wave's boss arrives (the wave ends when the boss dies)
+        if (!_bossSpawned && _kills >= KillTarget(_stage)) SpawnBoss(players);
+
         // zombies chase nearest living player
         var alive = players.Where(p => p.Alive).ToList();
         foreach (var z in _zombies)
@@ -418,7 +516,7 @@ class Game
             }
             if (target == null) continue;
             float dist = MathF.Sqrt(best);
-            if (dist > PlayerR + ZombieR - 2)
+            if (dist > PlayerR + z.R - 2)
             {
                 z.X += (target.X - z.X) / dist * z.Speed * Dt;
                 z.Y += (target.Y - z.Y) / dist * z.Speed * Dt;
@@ -426,26 +524,71 @@ class Game
             else if (target.HurtCd <= 0)
             {
                 target.HurtCd = 0.6f;
-                target.Hp -= 10;
+                target.Hp -= z is Boss ? 25 : 10;
                 if (target.Hp <= 0) { target.Hp = 0; target.Alive = false; target.Fire = false; }
             }
         }
 
-        // keep zombies from stacking on each other
+        // the boss shoots: fans of bullets at the nearest player, and a full ring every 4th volley
+        if (_boss != null && alive.Count > 0)
+        {
+            _boss.FireCd -= Dt;
+            if (_boss.FireCd <= 0)
+            {
+                Player? tgt = null; float bd = float.MaxValue;
+                foreach (var p in alive) { float d = (p.X - _boss.X) * (p.X - _boss.X) + (p.Y - _boss.Y) * (p.Y - _boss.Y); if (d < bd) { bd = d; tgt = p; } }
+                float baseA = MathF.Atan2(tgt!.Y - _boss.Y, tgt.X - _boss.X);
+                _boss.Volley++;
+                _boss.FireCd = Math.Max(0.8f, 1.7f - 0.05f * _stage);
+                if (_boss.Volley % 4 == 0)
+                {
+                    int n = 16; float off = _rng.NextSingle() * MathF.Tau;
+                    for (int i = 0; i < n; i++) FireEnemy(_boss, off + i * MathF.Tau / n);
+                }
+                else
+                {
+                    int n = 3 + Math.Min(_stage / 3, 4);
+                    for (int i = 0; i < n; i++) FireEnemy(_boss, baseA + (i - (n - 1) / 2f) * 0.26f);
+                }
+            }
+        }
+
+        // enemy bullets
+        for (int i = _enemyBullets.Count - 1; i >= 0; i--)
+        {
+            var eb = _enemyBullets[i];
+            eb.X += eb.Dx; eb.Y += eb.Dy; eb.Dist += EnemyBulletSpeed * Dt;
+            bool gone = eb.Dist > EnemyBulletRange || eb.X < -20 || eb.Y < -20 || eb.X > ArenaW + 20 || eb.Y > ArenaH + 20;
+            if (!gone)
+                foreach (var p in alive)
+                {
+                    float dx = p.X - eb.X, dy = p.Y - eb.Y, rr = PlayerR + EnemyBulletR;
+                    if (dx * dx + dy * dy <= rr * rr)
+                    {
+                        p.Hp -= 15; gone = true;
+                        if (p.Hp <= 0) { p.Hp = 0; p.Alive = false; p.Fire = false; }
+                        break;
+                    }
+                }
+            if (gone) _enemyBullets.RemoveAt(i);
+        }
+
+        // keep zombies from stacking on each other (the boss shoves others aside, it isn't pushed)
         for (int i = 0; i < _zombies.Count; i++)
             for (int j = i + 1; j < _zombies.Count; j++)
             {
                 var a = _zombies[i]; var b = _zombies[j];
-                float dx = b.X - a.X, dy = b.Y - a.Y, d2 = dx * dx + dy * dy, min = ZombieR * 2;
+                float dx = b.X - a.X, dy = b.Y - a.Y, d2 = dx * dx + dy * dy, min = a.R + b.R;
                 if (d2 < min * min && d2 > 0.0001f)
                 {
                     float d = MathF.Sqrt(d2), push = (min - d) * 0.5f;
                     dx /= d; dy /= d;
-                    a.X -= dx * push; a.Y -= dy * push; b.X += dx * push; b.Y += dy * push;
+                    float wa = a is Boss ? 0 : (b is Boss ? 2 : 1), wb = b is Boss ? 0 : (a is Boss ? 2 : 1);
+                    a.X -= dx * push * wa; a.Y -= dy * push * wa; b.X += dx * push * wb; b.Y += dy * push * wb;
                 }
             }
 
-        // bullets
+        // player bullets
         for (int i = _bullets.Count - 1; i >= 0; i--)
         {
             var b = _bullets[i];
@@ -458,7 +601,7 @@ class Game
                 foreach (var z in _zombies)
                 {
                     if (b.Hit != null && b.Hit.Contains(z)) continue;
-                    float t = SegmentCircle(x0, y0, b.X, b.Y, z.X, z.Y, ZombieR + 2);
+                    float t = SegmentCircle(x0, y0, b.X, b.Y, z.X, z.Y, z.R + 2);
                     if (t >= 0 && t < hitT) { hitT = t; hit = z; }
                 }
                 if (hit != null)
@@ -468,7 +611,14 @@ class Game
                     if (hit.Hp <= 0)
                     {
                         _zombies.Remove(hit);
-                        _kills++; b.Owner.Kills++;
+                        if (hit is Boss)
+                        {
+                            // a boss counts as 50 normal kills on the board (and in score)
+                            _boss = null;
+                            _kills += BossKillCredit; b.Owner.Kills += BossKillCredit; b.Owner.Score += BossKillCredit * ScorePerKill;
+                            _enemyBullets.Clear();
+                        }
+                        else { _kills++; b.Owner.Kills++; b.Owner.Score += ScorePerKill; }
                     }
                 }
             }
@@ -476,16 +626,34 @@ class Game
         }
 
         // win / lose
-        if (_kills >= KillTarget(_stage))
+        if (_bossSpawned && _boss == null)
         {
             _phase = Phase.StageClear; _timer = 20f;
-            _zombies.Clear(); _bullets.Clear();
-            foreach (var p in players) { p.Picked = false; p.Offers = RollOffers(p); p.Fire = false; }
+            _zombies.Clear(); _bullets.Clear(); _enemyBullets.Clear();
+            foreach (var p in players) { p.Score += ScorePerWave; p.Picked = false; p.Offers = RollOffers(p); p.Fire = false; }
         }
         else if (players.Count > 0 && !players.Any(p => p.Alive))
         {
             _phase = Phase.GameOver; _timer = 7f;
+            _enemyBullets.Clear();
+            RecordRun();
         }
+    }
+
+    void FireEnemy(Boss boss, float a) =>
+        _enemyBullets.Add(new EnemyBullet
+        {
+            X = boss.X + MathF.Cos(a) * (BossR + 4), Y = boss.Y + MathF.Sin(a) * (BossR + 4),
+            Dx = MathF.Cos(a) * EnemyBulletSpeed * Dt, Dy = MathF.Sin(a) * EnemyBulletSpeed * Dt
+        });
+
+    void SpawnBoss(List<Player> players)
+    {
+        _bossSpawned = true;
+        var (x, y) = EdgeSpawnPoint(players);
+        float hp = 30f * ZombieHp(_stage);    // 30x the HP of this wave's normal zombie
+        _boss = new Boss { Id = _nextZid++, X = x, Y = y, Hp = hp, MaxHp = hp, Speed = 42, R = BossR };
+        _zombies.Add(_boss);
     }
 
     int[] RollOffers(Player p) =>
@@ -502,7 +670,7 @@ class Game
         return px * px + py * py <= r * r ? t : -1;
     }
 
-    void SpawnZombie(List<Player> players)
+    (float, float) EdgeSpawnPoint(List<Player> players)
     {
         float x = 0, y = 0;
         for (int tries = 0; tries < 8; tries++)
@@ -516,39 +684,98 @@ class Game
             }
             if (!players.Any(p => p.Alive && (p.X - x) * (p.X - x) + (p.Y - y) * (p.Y - y) < 400 * 400)) break;
         }
-        int hp = ZombieHp(_stage);
-        _zombies.Add(new Zombie { X = x, Y = y, Hp = hp, MaxHp = hp, Speed = ZombieSpeed(_stage) * (0.85f + _rng.NextSingle() * 0.3f) });
+        return (x, y);
     }
 
+    void SpawnZombie(List<Player> players)
+    {
+        var (x, y) = EdgeSpawnPoint(players);
+        int hp = ZombieHp(_stage);
+        _zombies.Add(new Zombie { Id = _nextZid++, X = x, Y = y, Hp = hp, MaxHp = hp, Speed = ZombieSpeed(_stage) * (0.85f + _rng.NextSingle() * 0.3f) });
+    }
+
+    // Snapshot written straight to JSON (no LINQ / anonymous objects) so the 60 Hz broadcast stays cheap
     byte[] BuildSnapshot()
     {
         var players = Players();
         // Chat rides along in snapshots for ~2 s (clients dedupe by id), so a skipped snapshot can't lose a message
         long nowMs = Environment.TickCount64;
         _chat.RemoveAll(x => nowMs - x.T > 2000);
-        var snap = new
+
+        _buf.Clear();
+        using (var w = new Utf8JsonWriter(_buf))
         {
-            t = "s",
-            ch = _chat.Select(x => new { id = x.Id, n = x.Name, c = x.Color, m = x.Text }),
-            ph = (int)_phase,
-            solo = _solo,
-            pa = _paused,
-            pb = _pausedBy,
-            st = _stage,
-            k = _kills,
-            tg = KillTarget(_stage),
-            tm = (int)MathF.Ceiling(Math.Max(_timer, 0)),
-            rate = SpawnPerSecond[Math.Clamp(players.Count, 1, MaxPlayers)],
-            lobby = _clients.Count,
-            p = players.Select(p => new { i = p.Id, n = p.Name, x = (int)p.X, y = (int)p.Y, a = MathF.Round(p.Angle, 2), h = p.Hp, mh = p.MaxHp, c = p.Color, u = p.Lv, o = _phase == Phase.StageClear && !p.Picked ? p.Offers : Array.Empty<int>(), pk = p.Picked, k = p.Kills, d = p.Alive ? 0 : 1 }),
-            z = _zombies.Select(z => new[] { (int)z.X, (int)z.Y, (int)(z.Hp * 100), (int)(z.MaxHp * 100) }),
-            b = _bullets.Select(b => new[] { (int)b.X, (int)b.Y }),
-        };
-        return JsonSerializer.SerializeToUtf8Bytes(snap);
+            w.WriteStartObject();
+            w.WriteString("t", "s");
+            w.WriteNumber("ph", (int)_phase);
+            w.WriteBoolean("solo", _solo);
+            w.WriteBoolean("pa", _paused);
+            w.WriteString("pb", _pausedBy);
+            w.WriteNumber("st", _stage);
+            w.WriteNumber("k", _kills);
+            w.WriteNumber("tg", KillTarget(_stage));
+            w.WriteBoolean("bs", _bossSpawned);
+            w.WriteNumber("tm", (int)MathF.Ceiling(Math.Max(_timer, 0)));
+            w.WriteNumber("rate", SpawnPerSecond[Math.Clamp(players.Count, 1, MaxPlayers)]);
+            w.WriteNumber("lobby", _clients.Count);
+            int team = 0; foreach (var p in players) team += p.Score;
+            w.WriteNumber("sc", team);
+
+            w.WriteStartArray("ch");
+            foreach (var x in _chat)
+            {
+                w.WriteStartObject();
+                w.WriteNumber("id", x.Id); w.WriteString("n", x.Name); w.WriteNumber("c", x.Color); w.WriteString("m", x.Text);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+
+            w.WriteStartArray("p");
+            foreach (var p in players)
+            {
+                w.WriteStartObject();
+                w.WriteNumber("i", p.Id); w.WriteString("n", p.Name);
+                w.WriteNumber("x", (int)p.X); w.WriteNumber("y", (int)p.Y); w.WriteNumber("a", MathF.Round(p.Angle, 2));
+                w.WriteNumber("h", p.Hp); w.WriteNumber("mh", p.MaxHp); w.WriteNumber("c", p.Color);
+                w.WriteNumber("k", p.Kills); w.WriteNumber("s", p.Score);
+                w.WriteNumber("d", p.Alive ? 0 : 1); w.WriteBoolean("pk", p.Picked);
+                w.WriteStartArray("u"); foreach (var l in p.Lv) w.WriteNumberValue(l); w.WriteEndArray();
+                w.WriteStartArray("o");
+                if (_phase == Phase.StageClear && !p.Picked) foreach (var o in p.Offers) w.WriteNumberValue(o);
+                w.WriteEndArray();
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+
+            // zombies: [id, x, y, hp*100, maxHp*100, radius]  (radius > 14 = boss)
+            w.WriteStartArray("z");
+            foreach (var z in _zombies)
+            {
+                w.WriteStartArray();
+                w.WriteNumberValue(z.Id); w.WriteNumberValue((int)z.X); w.WriteNumberValue((int)z.Y);
+                w.WriteNumberValue((int)(z.Hp * 100)); w.WriteNumberValue((int)(z.MaxHp * 100)); w.WriteNumberValue((int)z.R);
+                w.WriteEndArray();
+            }
+            w.WriteEndArray();
+
+            // player bullets: [x, y, ownerId]
+            w.WriteStartArray("b");
+            foreach (var b in _bullets)
+            {
+                w.WriteStartArray(); w.WriteNumberValue((int)b.X); w.WriteNumberValue((int)b.Y); w.WriteNumberValue(b.Owner.Id); w.WriteEndArray();
+            }
+            w.WriteEndArray();
+
+            // boss bullets: [x, y]
+            w.WriteStartArray("eb");
+            foreach (var b in _enemyBullets)
+            {
+                w.WriteStartArray(); w.WriteNumberValue((int)b.X); w.WriteNumberValue((int)b.Y); w.WriteEndArray();
+            }
+            w.WriteEndArray();
+
+            w.WriteEndObject();
+        }
+        return _buf.WrittenSpan.ToArray();
     }
 }
-
-
-
-
-
