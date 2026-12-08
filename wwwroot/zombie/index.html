@@ -85,6 +85,12 @@
     <button class="alt lbOpen">Leaderboard</button>
   </div>
 
+  <div id="pickBox" style="display:none">
+    <div style="font-size:22px;margin-bottom:6px">Choose a lobby</div>
+    <div id="pickList"></div>
+    <button class="alt" onclick="location.reload()">Back</button>
+  </div>
+
   <div id="lobbyBox" style="display:none">
     <div id="lobbyList" style="font-size:20px;margin:10px"></div>
     <div class="small">Choose your colour</div>
@@ -131,11 +137,12 @@ function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt
 function resize(){ cv.width = innerWidth; cv.height = innerHeight; }
 addEventListener('resize', resize); resize();
 
-function connect(mode){
-  isSolo = mode === 'solo'; joined = true; seenPlaying = false;
-  $('menuBox').style.display = 'none';
+let lobbyNo = 0;
+function connect(mode, lobby){
+  isSolo = mode === 'solo'; joined = true; seenPlaying = false; lobbyNo = lobby || 0;
+  $('menuBox').style.display = 'none'; $('pickBox').style.display = 'none'; clearInterval(pickTimer);
   $('msg').textContent = 'Connecting...';
-  ws = new WebSocket((location.protocol==='https:'?'wss://':'ws://') + location.host + '/ws?mode=' + mode);
+  ws = new WebSocket((location.protocol==='https:'?'wss://':'ws://') + location.host + '/ws?mode=' + mode + (lobby ? '&lobby=' + lobby : ''));
   ws.onopen = () => {
     $('msg').textContent = ''; send({t:'join', name:$('name').value});
     send({t:'ping', ts: performance.now()});
@@ -143,15 +150,37 @@ function connect(mode){
   };
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
-    if (m.t === 's') { snap = m; if (m.ch) for (const c of m.ch) addChat(c); }
+    if (m.t === 's') { snap = m; snapAt = performance.now(); if (m.ch) for (const c of m.ch) addChat(c); }
     else if (m.t === 'welcome') myId = m.id;
     else if (m.t === 'pong') { const s = performance.now() - m.ts; rtt = rtt ? rtt * 0.7 + s * 0.3 : s; }
-    else if (m.t === 'full') { $('msg').textContent = 'Lobby is full (max 4 players). Reload to go back.'; }
+    else if (m.t === 'full') { $('msg').textContent = 'That lobby just filled up. Reload the page to pick another.'; }
   };
-  ws.onclose = () => { $('msg').textContent = 'Disconnected. Reload the page to go back to the menu.'; $('overlay').classList.remove('hidden'); $('lobbyBox').style.display='none'; $('soloBox').style.display='none'; };
+  ws.onclose = () => { if (!$('msg').textContent.includes('filled')) $('msg').textContent = 'Disconnected. Reload the page to go back to the menu.'; $('overlay').classList.remove('hidden'); $('lobbyBox').style.display='none'; $('soloBox').style.display='none'; };
 }
 $('soloBtn').onclick = () => connect('solo');
-$('multiBtn').onclick = () => connect('multi');
+// ---- lobby browser (Multiplayer) ----
+let pickTimer = 0;
+async function refreshLobbies(){
+  try {
+    const rows = await (await fetch('/api/zombie/lobbies')).json();
+    const box = $('pickList'); box.innerHTML = '';
+    for (const l of rows) {
+      const full = l.players >= l.max;
+      const d = document.createElement('div');
+      d.style.cssText = 'display:flex;align-items:center;gap:14px;background:#262626;border-radius:10px;margin:6px auto;padding:8px 14px;width:min(520px,92vw);text-align:left';
+      d.innerHTML = '<div style="flex:1"><b style="font-size:20px">Lobby ' + l.id + '</b> <span style="color:#fd4">' + l.players + '/' + l.max + '</span>' +
+        '<div class="small" style="margin:2px 0 0">' + esc(l.state) + (l.names.length ? ' | ' + l.names.map(esc).join(', ') : '') + '</div></div>';
+      const b = document.createElement('button');
+      b.textContent = full ? 'Full' : 'Join'; b.disabled = full; b.style.opacity = full ? .4 : 1;
+      b.onclick = () => connect('multi', l.id);
+      d.appendChild(b); box.appendChild(d);
+    }
+  } catch { $('pickList').textContent = 'Could not load lobbies.'; }
+}
+$('multiBtn').onclick = () => {
+  $('menuBox').style.display = 'none'; $('pickBox').style.display = 'block';
+  refreshLobbies(); pickTimer = setInterval(refreshLobbies, 2000);
+};
 $('name').addEventListener('keydown', e => { if (e.key==='Enter') connect('solo'); });
 $('startBtn').onclick = () => send({t:'start'});
 $('againBtn').onclick = () => { seenPlaying = false; send({t:'start'}); };
@@ -398,6 +427,31 @@ function stepLocalBullets(dt, m){
   }
 }
 
+// ---- movement reconciliation ----
+// The server's position for us is one round-trip old, so it must be compared with where WE were back then
+// (not where we are now). Comparing against "now" is what made the character get yanked back when you stopped.
+const hist = []; let snapAt = 0, checkedAt = 0, idleSince = 0;
+function predAt(t){
+  for (let i = hist.length - 1; i >= 0; i--) {
+    if (hist[i].t <= t) {
+      const a = hist[i], b = hist[i + 1];
+      if (!b) return a;
+      const f = (t - a.t) / Math.max(1, b.t - a.t);
+      return {x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f};
+    }
+  }
+  return null;
+}
+function shiftPred(dx, dy){ pred.x += dx; pred.y += dy; for (const q of hist) { q.x += dx; q.y += dy; } }
+function reconcile(m, now){
+  const past = predAt(snapAt - Math.min(rtt, 400));
+  if (!past) return;
+  const ex = m.x - past.x, ey = m.y - past.y, e = Math.hypot(ex, ey);
+  if (e > 150) { shiftPred(m.x - pred.x, m.y - pred.y); return; }          // teleport / big desync: snap
+  const idle = idleSince && now - idleSince > 300;
+  if (e > 12 || (idle && e > 1)) shiftPred(ex * (idle ? 0.3 : 0.2), ey * (idle ? 0.3 : 0.2));
+}
+
 function draw(){
   requestAnimationFrame(draw);
   const W = cv.width, H = cv.height, S = viewScale();
@@ -408,21 +462,19 @@ function draw(){
   const m = me();
   const now = performance.now(), dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
   if (m) {
-    if (!pred || m.d) pred = {x:m.x, y:m.y};
+    if (!pred || m.d || snap.ph !== 1) { pred = {x:m.x, y:m.y}; hist.length = 0; }
     else {
-      const running = snap.ph === 1 && !snap.pa;
+      const running = !snap.pa;
       const v = inputVec(), sp = (isRun() ? 290 : 170) * (1 + 0.1*m.u[3]);
+      const moving = v.x !== 0 || v.y !== 0;
       if (running) {
         pred.x = Math.min(2000-14, Math.max(14, pred.x + v.x*sp*dt));
         pred.y = Math.min(1400-14, Math.max(14, pred.y + v.y*sp*dt));
       }
-      // The server position is ~one round-trip old: aim our prediction at "server position + what we've moved since",
-      // so we don't get dragged back while running (this is what made movement feel laggy).
-      const lead = running ? Math.min(rtt, 250) / 1000 : 0;
-      const tx = Math.min(2000-14, Math.max(14, m.x + v.x*sp*lead)), ty = Math.min(1400-14, Math.max(14, m.y + v.y*sp*lead));
-      const ex = tx - pred.x, ey = ty - pred.y;
-      if (Math.hypot(ex, ey) > 150) { pred.x = tx; pred.y = ty; }
-      else { const k = 1 - Math.exp(-dt*8); pred.x += ex*k; pred.y += ey*k; }
+      if (moving) idleSince = 0; else if (!idleSince) idleSince = now;
+      hist.push({t: now, x: pred.x, y: pred.y});
+      while (hist.length && now - hist[0].t > 1500) hist.shift();
+      if (snapAt !== checkedAt) { checkedAt = snapAt; reconcile(m, now); }
     }
     let f = m.d ? (snap.p.find(p=>!p.d) || m) : pred;   // spectate a living teammate when down
     cam.x = f.x - W/S/2; cam.y = f.y - H/S/2;
@@ -487,7 +539,7 @@ function draw(){
 
 let swKey = '';
 function updateLobby(m){
-  $('lobbyList').innerHTML = 'Lobby (' + snap.p.length + '/4):<br>' +
+  $('lobbyList').innerHTML = 'Lobby ' + lobbyNo + ' (' + snap.p.length + '/4):<br>' +
     snap.p.map(p => '<span style="color:'+col(p)+'">' + esc(p.n) + '</span>').join(' | ');
   const key = snap.p.map(p => p.i+':'+p.c).join(',');
   if (key === swKey) return;
