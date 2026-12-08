@@ -48,6 +48,7 @@ class Client
     public int Id;
     public WebSocket Ws = null!;
     public Player? Player;      // null until "join" received
+    public long LastChatMs, LastPauseMs;
     int _busy;
 
     // Latest-snapshot-wins: if the previous send is still in flight, skip this one.
@@ -74,7 +75,7 @@ class Player
     public int Kills;
     public bool Alive = true;
     public float MoveX, MoveY;
-    public bool Run, Fire;
+    public bool Run, Fire, Auto;
     public float FireCd, HurtCd, RegenAcc;
     // upgrades: levels per upgrade id (see Game.UpgradeCaps)
     public int[] Lv = new int[Game.UpgradeCount];
@@ -103,6 +104,13 @@ class Bullet
     public int Pierce;
     public List<Zombie>? Hit;
     public Player Owner = null!;
+}
+
+class ChatMsg
+{
+    public int Id, Color;
+    public string Name = "", Text = "";
+    public long T;
 }
 
 enum Phase { Lobby, Playing, StageClear, GameOver }
@@ -139,6 +147,9 @@ class Game
     int _stage = 1, _kills, _nextId = 1;
     float _spawnAcc, _timer;
     bool _paused;
+    string _pausedBy = "";
+    readonly List<ChatMsg> _chat = new();
+    int _chatSeq;
 
     // ---------------- networking ----------------
 
@@ -218,6 +229,19 @@ class Game
                     p.Angle = Num(m, "a");
                     p.Run = m.TryGetProperty("run", out var rn) && rn.ValueKind == JsonValueKind.True;
                     p.Fire = m.TryGetProperty("fire", out var fr) && fr.ValueKind == JsonValueKind.True;
+                    p.Auto = m.TryGetProperty("auto", out var au) && au.ValueKind == JsonValueKind.True;
+                    break;
+
+                case "chat":
+                    // Multiplayer only; short text, rate limited (one message per 0.5 s per player)
+                    if (c.Player == null || _solo) return;
+                    long nowMs = Environment.TickCount64;
+                    if (nowMs - c.LastChatMs < 500) return;
+                    var text = m.TryGetProperty("m", out var tx) ? tx.GetString() ?? "" : "";
+                    text = new string(text.Where(ch => !char.IsControl(ch)).Take(120).ToArray()).Trim();
+                    if (text.Length == 0) return;
+                    c.LastChatMs = nowMs;
+                    _chat.Add(new ChatMsg { Id = ++_chatSeq, Name = c.Player.Name, Color = c.Player.Color, Text = text, T = nowMs });
                     break;
 
                 case "pick":
@@ -229,8 +253,13 @@ class Game
                     break;
 
                 case "pause":
-                    // Only in Solo mode
-                    if (c.Player != null && _solo && _phase == Phase.Playing) _paused = !_paused;
+                    // Solo and Multiplayer: any player can pause/resume (1 s cooldown per player against toggle spam)
+                    if (c.Player != null && _phase == Phase.Playing && Environment.TickCount64 - c.LastPauseMs >= 1000)
+                    {
+                        c.LastPauseMs = Environment.TickCount64;
+                        _paused = !_paused;
+                        _pausedBy = _paused ? c.Player.Name : "";
+                    }
                     break;
 
                 case "start":
@@ -339,7 +368,19 @@ class Game
             p.Y = Math.Clamp(p.Y + p.MoveY * sp * Dt, PlayerR, ArenaH - PlayerR);
 
             p.FireCd -= Dt; p.HurtCd -= Dt;
-            if (p.Fire && p.FireCd <= 0)
+            // Auto-fire: when enabled and the player isn't shooting manually, aim at the nearest zombie in range
+            bool autoShot = false;
+            if (p.Auto && !p.Fire && _zombies.Count > 0)
+            {
+                float reach = p.Range * 0.95f, bestD = reach * reach; Zombie? tz = null;
+                foreach (var z in _zombies)
+                {
+                    float d = (z.X - p.X) * (z.X - p.X) + (z.Y - p.Y) * (z.Y - p.Y);
+                    if (d < bestD) { bestD = d; tz = z; }
+                }
+                if (tz != null) { p.Angle = MathF.Atan2(tz.Y - p.Y, tz.X - p.X); autoShot = true; }
+            }
+            if ((p.Fire || autoShot) && p.FireCd <= 0)
             {
                 p.FireCd = p.Cooldown;
                 int shots = p.Shots;
@@ -482,12 +523,17 @@ class Game
     byte[] BuildSnapshot()
     {
         var players = Players();
+        // Chat rides along in snapshots for ~2 s (clients dedupe by id), so a skipped snapshot can't lose a message
+        long nowMs = Environment.TickCount64;
+        _chat.RemoveAll(x => nowMs - x.T > 2000);
         var snap = new
         {
             t = "s",
+            ch = _chat.Select(x => new { id = x.Id, n = x.Name, c = x.Color, m = x.Text }),
             ph = (int)_phase,
             solo = _solo,
             pa = _paused,
+            pb = _pausedBy,
             st = _stage,
             k = _kills,
             tg = KillTarget(_stage),
