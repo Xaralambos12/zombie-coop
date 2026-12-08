@@ -15,8 +15,11 @@ app.UseWebSockets();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
-var multiGame = new Game(solo: false);   // one shared lobby for everyone who picks Multiplayer
-_ = multiGame.RunAsync(app.Lifetime.ApplicationStopping);
+// Three shared multiplayer lobbies, each its own independent game with up to 4 players
+var lobbies = Enumerable.Range(0, 3).Select(_ => new Game(solo: false)).ToArray();
+foreach (var l in lobbies) _ = l.RunAsync(app.Lifetime.ApplicationStopping);
+
+app.MapGet("/api/zombie/lobbies", () => Results.Json(lobbies.Select((g, i) => g.Info(i + 1))));
 
 // Zombie Co-op leaderboard; ?mode=solo or ?mode=multi (separate boards)
 app.MapGet("/api/zombie/leaderboard", (string? mode) => Results.Json(Leaderboard.Top(mode == "solo", 20)));
@@ -26,7 +29,12 @@ app.Map("/ws", async ctx =>
     if (!ctx.WebSockets.IsWebSocketRequest) { ctx.Response.StatusCode = 400; return; }
     bool solo = ctx.Request.Query["mode"] == "solo";
     using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
-    if (!solo) { await multiGame.HandleClientAsync(ws, ctx.RequestAborted); return; }
+    if (!solo)
+    {
+        int.TryParse(ctx.Request.Query["lobby"], out int lobbyNo);
+        await lobbies[Math.Clamp(lobbyNo, 1, lobbies.Length) - 1].HandleClientAsync(ws, ctx.RequestAborted);
+        return;
+    }
 
     // Solo: a private game instance that lives as long as this connection
     var soloGame = new Game(solo: true);
@@ -48,6 +56,7 @@ app.Run();
 
 // ---------------------------------------------------------------------------
 
+record LobbyInfo(int Id, int Players, int Max, string State, int Stage, List<string> Names);
 record Member(string Name, int Score);
 record RunEntry(int Score, int Stage, bool Solo, string Date, List<Member> Members);
 
@@ -217,6 +226,21 @@ class Game
     readonly List<ChatMsg> _chat = new();
     int _chatSeq;
     readonly ArrayBufferWriter<byte> _buf = new(32768);
+
+    // Summary for the lobby browser
+    public LobbyInfo Info(int id)
+    {
+        lock (_lock)
+        {
+            string state = _phase switch
+            {
+                Phase.Lobby => "Waiting for players",
+                Phase.GameOver => "Game over",
+                _ => "In game - wave " + _stage
+            };
+            return new LobbyInfo(id, _clients.Count, MaxPlayers, state, _stage, Players().Select(p => p.Name).ToList());
+        }
+    }
 
     // ---------------- networking ----------------
 
