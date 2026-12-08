@@ -75,19 +75,33 @@ class Player
     public bool Alive = true;
     public float MoveX, MoveY;
     public bool Run, Fire;
-    public float FireCd, HurtCd;
+    public float FireCd, HurtCd, RegenAcc;
+    // upgrades: levels per upgrade id (see Game.UpgradeCaps)
+    public int[] Lv = new int[Game.UpgradeCount];
+    public int[] Offers = Array.Empty<int>();
+    public bool Picked;
+    public int MaxHp => 100 + 25 * Lv[0];
+    public float SpeedMul => 1f + 0.10f * Lv[3];
+    public float Damage => 1f + 0.25f * Lv[1];
+    public float Cooldown => 0.16f * MathF.Pow(0.87f, Lv[2]);
+    public int Pierce => Lv[4];
+    public int Shots => 1 + Lv[5];
+    public float RegenPerSec => 2f * Lv[6];
+    public float Range => 750f * (1f + 0.2f * Lv[7]);
 }
 
 class Zombie
 {
     public float X, Y;
-    public int Hp, MaxHp;
+    public float Hp, MaxHp;
     public float Speed;
 }
 
 class Bullet
 {
-    public float X, Y, Dx, Dy, Dist;
+    public float X, Y, Dx, Dy, Dist, Dmg, Range;
+    public int Pierce;
+    public List<Zombie>? Hit;
     public Player Owner = null!;
 }
 
@@ -100,11 +114,14 @@ class Game
     const int ColorCount = 10;
     readonly bool _solo;
     public Game(bool solo) { _solo = solo; }
-    const float Dt = 1f / 30f;
+    const float Dt = 1f / 60f;   // 60 Hz simulation + snapshots for snappy controls
+    public const int UpgradeCount = 8;
+    // caps per upgrade id: 0 maxHP, 1 damage, 2 fire rate, 3 speed, 4 pierce, 5 extra bullet, 6 regen, 7 range
+    static readonly int[] UpgradeCaps = { 10, 10, 10, 8, 4, 3, 5, 5 };
     const float ArenaW = 2000, ArenaH = 1400;
     const float PlayerR = 14, ZombieR = 14;
     const float WalkSpeed = 170, RunSpeed = 290;
-    const float BulletSpeed = 950, BulletRange = 750, FireCooldown = 0.16f;
+    const float BulletSpeed = 950;
     const int MaxZombiesAlive = 150;
     static readonly int[] SpawnPerSecond = { 0, 1, 2, 4, 7 };   // index = player count
 
@@ -203,6 +220,14 @@ class Game
                     p.Fire = m.TryGetProperty("fire", out var fr) && fr.ValueKind == JsonValueKind.True;
                     break;
 
+                case "pick":
+                    if (c.Player is { } pp && _phase == Phase.StageClear && !pp.Picked)
+                    {
+                        int oi = (int)Num(m, "i");
+                        if (oi >= 0 && oi < pp.Offers.Length) Apply(pp, pp.Offers[oi]);
+                    }
+                    break;
+
                 case "pause":
                     // Only in Solo mode
                     if (c.Player != null && _solo && _phase == Phase.Playing) _paused = !_paused;
@@ -223,15 +248,21 @@ class Game
     public async Task RunAsync(CancellationToken ct)
     {
         var timer = new PeriodicTimer(TimeSpan.FromSeconds(Dt));
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        double acc = 0, last = 0;
         try
         {
             while (await timer.WaitForNextTickAsync(ct))
             {
+                double now = sw.Elapsed.TotalSeconds; acc += now - last; last = now;
                 byte[] snap;
                 List<Client> targets;
                 lock (_lock)
                 {
-                    Step();
+                    int steps = 0;
+                    while (acc >= Dt && steps < 4) { Step(); acc -= Dt; steps++; }
+                    if (acc > Dt * 4) acc = 0;   // fell far behind: drop the backlog
+                    if (steps == 0) continue;
                     snap = BuildSnapshot();
                     targets = _clients.ToList();
                 }
@@ -247,13 +278,13 @@ class Game
     {
         p.X = ArenaW / 2 + (_rng.NextSingle() - .5f) * 120;
         p.Y = ArenaH / 2 + (_rng.NextSingle() - .5f) * 120;
-        p.Hp = 100; p.Alive = true;
+        p.Hp = p.MaxHp; p.Alive = true;
     }
 
     void StartGame()
     {
         _stage = 1;
-        foreach (var p in Players()) { p.Kills = 0; SpawnPlayer(p); }
+        foreach (var p in Players()) { p.Kills = 0; p.Lv = new int[UpgradeCount]; p.Offers = Array.Empty<int>(); SpawnPlayer(p); }
         BeginStage();
     }
 
@@ -277,7 +308,13 @@ class Game
         if (_phase == Phase.StageClear)
         {
             _timer -= Dt;
-            if (_timer <= 0) { _stage++; BeginStage(); }
+            // wait until everyone picked an upgrade (or time runs out -> random pick)
+            if (_timer <= 0 || players.All(p => p.Picked || p.Offers.Length == 0))
+            {
+                foreach (var p in players)
+                    if (!p.Picked && p.Offers.Length > 0) Apply(p, p.Offers[_rng.Next(p.Offers.Length)]);
+                _stage++; BeginStage();
+            }
             return;
         }
         if (_phase == Phase.GameOver)
@@ -292,21 +329,30 @@ class Game
         foreach (var p in players)
         {
             if (!p.Alive) continue;
-            float sp = p.Run ? RunSpeed : WalkSpeed;
+            float sp = (p.Run ? RunSpeed : WalkSpeed) * p.SpeedMul;
+            if (p.RegenPerSec > 0 && p.Hp < p.MaxHp)
+            {
+                p.RegenAcc += p.RegenPerSec * Dt;
+                if (p.RegenAcc >= 1f) { p.RegenAcc -= 1f; p.Hp = Math.Min(p.MaxHp, p.Hp + 1); }
+            }
             p.X = Math.Clamp(p.X + p.MoveX * sp * Dt, PlayerR, ArenaW - PlayerR);
             p.Y = Math.Clamp(p.Y + p.MoveY * sp * Dt, PlayerR, ArenaH - PlayerR);
 
             p.FireCd -= Dt; p.HurtCd -= Dt;
             if (p.Fire && p.FireCd <= 0)
             {
-                p.FireCd = FireCooldown;
-                float spread = (_rng.NextSingle() - .5f) * 0.06f;
-                float a = p.Angle + spread;
-                _bullets.Add(new Bullet
+                p.FireCd = p.Cooldown;
+                int shots = p.Shots;
+                for (int k = 0; k < shots; k++)
                 {
-                    X = p.X + MathF.Cos(a) * 20, Y = p.Y + MathF.Sin(a) * 20,
-                    Dx = MathF.Cos(a) * BulletSpeed * Dt, Dy = MathF.Sin(a) * BulletSpeed * Dt, Owner = p
-                });
+                    float a = p.Angle + (k - (shots - 1) / 2f) * 0.12f + (_rng.NextSingle() - .5f) * 0.06f;
+                    _bullets.Add(new Bullet
+                    {
+                        X = p.X + MathF.Cos(a) * 20, Y = p.Y + MathF.Sin(a) * 20,
+                        Dx = MathF.Cos(a) * BulletSpeed * Dt, Dy = MathF.Sin(a) * BulletSpeed * Dt, Owner = p,
+                        Dmg = p.Damage, Pierce = p.Pierce, Range = p.Range
+                    });
+                }
             }
         }
 
@@ -364,19 +410,20 @@ class Game
             var b = _bullets[i];
             float x0 = b.X, y0 = b.Y;
             b.X += b.Dx; b.Y += b.Dy; b.Dist += BulletSpeed * Dt;
-            bool remove = b.Dist > BulletRange || b.X < 0 || b.Y < 0 || b.X > ArenaW || b.Y > ArenaH;
+            bool remove = b.Dist > b.Range || b.X < 0 || b.Y < 0 || b.X > ArenaW || b.Y > ArenaH;
             if (!remove)
             {
                 Zombie? hit = null; float hitT = float.MaxValue;
                 foreach (var z in _zombies)
                 {
+                    if (b.Hit != null && b.Hit.Contains(z)) continue;
                     float t = SegmentCircle(x0, y0, b.X, b.Y, z.X, z.Y, ZombieR + 2);
                     if (t >= 0 && t < hitT) { hitT = t; hit = z; }
                 }
                 if (hit != null)
                 {
-                    hit.Hp--;
-                    remove = true;
+                    hit.Hp -= b.Dmg;
+                    if (b.Pierce > 0) { b.Pierce--; (b.Hit ??= new()).Add(hit); } else remove = true;
                     if (hit.Hp <= 0)
                     {
                         _zombies.Remove(hit);
@@ -390,14 +437,20 @@ class Game
         // win / lose
         if (_kills >= KillTarget(_stage))
         {
-            _phase = Phase.StageClear; _timer = 5f;
+            _phase = Phase.StageClear; _timer = 20f;
             _zombies.Clear(); _bullets.Clear();
+            foreach (var p in players) { p.Picked = false; p.Offers = RollOffers(p); p.Fire = false; }
         }
         else if (players.Count > 0 && !players.Any(p => p.Alive))
         {
             _phase = Phase.GameOver; _timer = 7f;
         }
     }
+
+    int[] RollOffers(Player p) =>
+        Enumerable.Range(0, UpgradeCount).Where(i => p.Lv[i] < UpgradeCaps[i]).OrderBy(_ => _rng.Next()).Take(3).ToArray();
+
+    static void Apply(Player p, int id) { p.Lv[id]++; p.Picked = true; }
 
     // returns fraction along segment of the closest approach if within radius, else -1
     static float SegmentCircle(float x0, float y0, float x1, float y1, float cx, float cy, float r)
@@ -441,13 +494,15 @@ class Game
             tm = (int)MathF.Ceiling(Math.Max(_timer, 0)),
             rate = SpawnPerSecond[Math.Clamp(players.Count, 1, MaxPlayers)],
             lobby = _clients.Count,
-            p = players.Select(p => new { i = p.Id, n = p.Name, x = (int)p.X, y = (int)p.Y, a = MathF.Round(p.Angle, 2), h = p.Hp, c = p.Color, k = p.Kills, d = p.Alive ? 0 : 1 }),
-            z = _zombies.Select(z => new[] { (int)z.X, (int)z.Y, z.Hp, z.MaxHp }),
+            p = players.Select(p => new { i = p.Id, n = p.Name, x = (int)p.X, y = (int)p.Y, a = MathF.Round(p.Angle, 2), h = p.Hp, mh = p.MaxHp, c = p.Color, u = p.Lv, o = _phase == Phase.StageClear && !p.Picked ? p.Offers : Array.Empty<int>(), pk = p.Picked, k = p.Kills, d = p.Alive ? 0 : 1 }),
+            z = _zombies.Select(z => new[] { (int)z.X, (int)z.Y, (int)(z.Hp * 100), (int)(z.MaxHp * 100) }),
             b = _bullets.Select(b => new[] { (int)b.X, (int)b.Y }),
         };
         return JsonSerializer.SerializeToUtf8Bytes(snap);
     }
 }
+
+
 
 
 
