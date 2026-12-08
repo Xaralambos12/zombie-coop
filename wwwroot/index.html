@@ -1,10 +1,24 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Zombie Co-op</title>
 <style>
-  html,body{margin:0;height:100%;overflow:hidden;background:#111;font-family:Segoe UI,Arial,sans-serif;color:#eee}
+  html,body{margin:0;height:100%;overflow:hidden;background:#111;font-family:Segoe UI,Arial,sans-serif;color:#eee;
+    touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+  #autoBtn{position:fixed;top:100px;left:10px;height:40px;padding:0 12px;margin:0;font-size:14px;display:none;background:rgba(80,80,80,.7);z-index:5}
+  #pauseBtn{position:fixed;top:10px;right:10px;width:48px;height:48px;font-size:22px;padding:0;margin:0;display:none;background:rgba(80,80,80,.7);z-index:5}
+  @media (max-height:520px){ #overlay h1{font-size:30px} #overlay .small{margin-top:4px} #cards h2{font-size:26px} .card{padding:12px 10px;width:170px} #cardRow{margin:8px} }
+  #chatBtn{position:fixed;top:10px;right:68px;height:48px;padding:0 14px;margin:0;font-size:16px;display:none;background:rgba(80,80,80,.7);z-index:7}
+  #chat{position:fixed;right:16px;bottom:16px;width:min(340px,70vw);z-index:6;pointer-events:none;display:none}
+  #chatLog{font-size:14px;text-shadow:0 0 3px #000,0 0 3px #000;line-height:1.35}
+  #chatLog div{background:rgba(0,0,0,.35);padding:2px 6px;margin-top:2px;border-radius:4px;word-wrap:break-word;transition:opacity .6s}
+  #chatInput{display:none;width:100%;box-sizing:border-box;margin:6px 0 0;font-size:15px;padding:8px 10px;pointer-events:auto;background:rgba(0,0,0,.8);color:#fff;border:1px solid #888}
+  #swatches{flex-wrap:wrap;max-width:94vw}
+  #cardRow{flex-wrap:wrap;justify-content:center}
   canvas{display:block;cursor:crosshair}
   #overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;background:rgba(0,0,0,.7);text-align:center}
   #overlay.hidden{display:none}
@@ -30,6 +44,13 @@
 </head>
 <body>
 <canvas id="c"></canvas>
+<button id="pauseBtn">||</button>
+<button id="chatBtn">Chat</button>
+<button id="autoBtn">Auto-fire: OFF</button>
+<div id="chat">
+  <div id="chatLog"></div>
+  <input id="chatInput" maxlength="120" placeholder="Type a message, Enter to send" autocomplete="off">
+</div>
 <div id="banner"></div>
 <div id="cards">
   <h2>STAGE CLEARED!</h2>
@@ -61,7 +82,7 @@
   </div>
 
   <div id="msg" class="small"></div>
-  <div class="small">WASD move Â· Shift run Â· Mouse aim Â· Left click shoot Â· ESC pause (Solo only)</div>
+  <div class="small">PC: WASD move, Shift run, mouse aim, left click shoot, ESC pause (any player can pause/resume)<br>Phone/tablet (landscape): left stick moves (push far to run), right stick aims and shoots</div>
 </div>
 <script>
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
@@ -84,7 +105,7 @@ function connect(mode){
     const m = JSON.parse(e.data);
     if (m.t === 'welcome') myId = m.id;
     else if (m.t === 'full') { $('msg').textContent = 'Lobby is full (max 4 players). Reload to go back.'; }
-    else if (m.t === 's') snap = m;
+    else if (m.t === 's') { snap = m; if (m.ch) for (const c of m.ch) addChat(c); }
   };
   ws.onclose = () => { $('msg').textContent = 'Disconnected. Reload the page to go back to the menu.'; $('overlay').classList.remove('hidden'); $('lobbyBox').style.display='none'; $('soloBox').style.display='none'; };
 }
@@ -96,13 +117,49 @@ $('againBtn').onclick = () => { seenPlaying = false; send({t:'start'}); };
 
 function send(o){ if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 
+// ---- chat (multiplayer only) ----
+let lastChatId = 0;
+function addChat(c){
+  if (c.id <= lastChatId) return;          // server repeats recent messages; show each once
+  lastChatId = c.id;
+  const d = document.createElement('div');
+  d.innerHTML = '<b style="color:' + COLORS[c.c % COLORS.length] + '">' + esc(c.n) + '</b>: ' + esc(c.m);
+  d.dataset.t = performance.now();
+  const log = $('chatLog'); log.appendChild(d);
+  while (log.children.length > 8) log.removeChild(log.firstChild);
+}
+function chatOpen(){ return document.activeElement === $('chatInput'); }
+function openChat(){
+  if (!joined || isSolo) return;
+  for (const k in keys) keys[k] = false; mouse.down = false;
+  const i = $('chatInput'); i.style.display = 'block'; i.focus();
+}
+function closeChat(){ const i = $('chatInput'); i.value = ''; i.style.display = 'none'; i.blur(); }
+$('chatInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { const t = e.target.value.trim(); if (t) send({t:'chat', m:t}); closeChat(); }
+  else if (e.key === 'Escape') closeChat();
+  e.stopPropagation();
+});
+$('chatBtn').onclick = () => chatOpen() ? closeChat() : openChat();
 addEventListener('keydown', e => {
-  if (e.code === 'Escape' && joined && isSolo && !e.repeat) send({t:'pause'});
+  if (e.key === 'Enter' && !e.repeat && document.activeElement.tagName !== 'INPUT') { e.preventDefault(); openChat(); }
+});
+// fade old lines; show chat UI only in multiplayer
+setInterval(() => {
+  const on = joined && !isSolo;
+  $('chat').style.display = on ? 'block' : 'none';
+  $('chatBtn').style.display = on ? 'block' : 'none';
+  const open = chatOpen(), now = performance.now();
+  for (const d of $('chatLog').children) d.style.opacity = (open || now - d.dataset.t < 10000) ? 1 : 0;
+}, 250);
+
+addEventListener('keydown', e => {
+  if (e.code === 'Escape' && joined && !e.repeat) send({t:'pause'});
   if (document.activeElement.tagName!=='INPUT') keys[e.code] = true;
 });
 addEventListener('keyup', e => keys[e.code] = false);
-addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
-addEventListener('mousedown', e => { if (e.button===0) mouse.down = true; });
+addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.moved = true; });
+addEventListener('mousedown', e => { if (e.button===0 && !['BUTTON','INPUT'].includes(e.target.tagName)) mouse.down = true; });
 addEventListener('mouseup', e => { if (e.button===0) mouse.down = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k]=false; mouse.down=false; });
 
@@ -134,7 +191,7 @@ function showCards(m){
     m.o.forEach((id, i) => {
       const lv = m.u[id];
       const d = document.createElement('div'); d.className = 'card';
-      d.innerHTML = '<b>' + UPG[id].n + '</b><span>' + UPG[id].d + '</span><i>Level ' + lv + ' → ' + (lv+1) + '<br>press ' + (i+1) + '</i>';
+      d.innerHTML = '<b>' + UPG[id].n + '</b><span>' + UPG[id].d + '</span><i>Level ' + lv + ' > ' +(lv+1) + '<br>press ' + (i+1) + '</i>';
       d.onclick = () => send({t:'pick', i});
       row.appendChild(d);
     });
@@ -145,19 +202,77 @@ addEventListener('keydown', e => {
   if (snap && snap.ph === 2 && ['Digit1','Digit2','Digit3'].includes(e.code)) send({t:'pick', i:+e.code.slice(-1)-1});
 });
 
+// ---- touch controls: left stick = move (push far = run), right stick = aim + shoot ----
+const STICK_R = 60;
+const stick = { move: null, aim: null };   // {id, ox, oy, x, y}
+let usingTouch = false, lastTouchAngle = 0;
+function stickVec(s){
+  if (!s) return {x:0, y:0, mag:0};
+  let dx = s.x - s.ox, dy = s.y - s.oy; const l = Math.hypot(dx, dy);
+  const mag = Math.min(1, l / STICK_R);
+  return l < 6 ? {x:0, y:0, mag:0} : {x: dx / l * mag, y: dy / l * mag, mag};
+}
+function touchSide(t){ return t.clientX < innerWidth / 2 ? 'move' : 'aim'; }
+function onTouch(e){
+  if (e.target !== cv) return;           // let overlay buttons / cards behave normally
+  e.preventDefault();
+  usingTouch = true; $('pauseBtn').dataset.on = '1';
+  if (e.type === 'touchstart') {
+    for (const t of e.changedTouches) {
+      const side = touchSide(t);
+      if (!stick[side]) stick[side] = {id: t.identifier, ox: t.clientX, oy: t.clientY, x: t.clientX, y: t.clientY};
+    }
+  } else if (e.type === 'touchmove') {
+    for (const t of e.changedTouches)
+      for (const k of ['move','aim']) if (stick[k] && stick[k].id === t.identifier) { stick[k].x = t.clientX; stick[k].y = t.clientY; }
+  } else {
+    for (const t of e.changedTouches)
+      for (const k of ['move','aim']) if (stick[k] && stick[k].id === t.identifier) stick[k] = null;
+  }
+  sendInput();
+}
+for (const ev of ['touchstart','touchmove','touchend','touchcancel']) addEventListener(ev, onTouch, {passive:false});
+$('pauseBtn').addEventListener('touchstart', e => { e.preventDefault(); send({t:'pause'}); }, {passive:false});
+$('pauseBtn').onclick = () => send({t:'pause'});
+
+function isRun(){ return !!(keys.ShiftLeft||keys.ShiftRight) || stickVec(stick.move).mag > 0.9; }
 function inputVec(){
+  if (stick.move) { const v = stickVec(stick.move); return {x:v.x, y:v.y}; }
   let x = (keys.KeyD||keys.ArrowRight?1:0) - (keys.KeyA||keys.ArrowLeft?1:0);
   let y = (keys.KeyS||keys.ArrowDown?1:0) - (keys.KeyW||keys.ArrowUp?1:0);
   const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
   return {x, y};
 }
+function isFiring(){ return mouse.down || !!stick.aim; }
+// world -> screen scale (smaller screens see a bit more of the map)
+function viewScale(){ return Math.min(1, Math.max(0.55, Math.min(innerWidth, innerHeight) / 700)); }
+function aimAngle(p){
+  if (stick.aim) { const v = stickVec(stick.aim); if (v.mag > 0) lastTouchAngle = Math.atan2(v.y, v.x); return lastTouchAngle; }
+  if (usingTouch && !mouse.moved) return lastTouchAngle;
+  const S = viewScale();
+  return Math.atan2(mouse.y - (p.y - cam.y) * S, mouse.x - (p.x - cam.x) * S);
+}
 function sendInput(){
   if (!joined || !snap) return;
   const m = me(); if (!m) return;
   const p = pred || m, v = inputVec();
-  const a = Math.atan2(mouse.y - (p.y - cam.y), mouse.x - (p.x - cam.x));
-  send({t:'in', x:v.x, y:v.y, a, run: !!(keys.ShiftLeft||keys.ShiftRight), fire: mouse.down});
+  send({t:'in', x:v.x, y:v.y, a: aimAngle(p), run: isRun(), fire: isFiring(), auto: autoOn});
 }
+
+// ---- auto-fire: shoots the nearest zombie in range while you're not shooting manually (toggle with F or the button) ----
+let autoOn = localStorage.getItem('autoFire') === '1';
+function setAuto(v){
+  autoOn = v; localStorage.setItem('autoFire', v ? '1' : '0');
+  $('autoBtn').textContent = 'Auto-fire: ' + (v ? 'ON' : 'OFF');
+  $('autoBtn').style.background = v ? 'rgba(40,160,40,.85)' : 'rgba(80,80,80,.7)';
+  sendInput();
+}
+$('autoBtn').onclick = () => setAuto(!autoOn);
+$('autoBtn').addEventListener('touchstart', e => { e.preventDefault(); setAuto(!autoOn); }, {passive:false});
+addEventListener('keydown', e => {
+  if (e.code === 'KeyF' && !e.repeat && document.activeElement.tagName !== 'INPUT' && joined) setAuto(!autoOn);
+});
+setAuto(autoOn);
 setInterval(sendInput, 16);
 addEventListener('keydown', e => { if (!e.repeat) sendInput(); });
 addEventListener('keyup', sendInput);
@@ -166,7 +281,7 @@ addEventListener('mouseup', sendInput);
 
 function draw(){
   requestAnimationFrame(draw);
-  const W = cv.width, H = cv.height;
+  const W = cv.width, H = cv.height, S = viewScale();
   ctx.fillStyle = '#111'; ctx.fillRect(0,0,W,H);
   if (!snap || !joined) return;
 
@@ -176,7 +291,7 @@ function draw(){
     if (!pred || m.d) pred = {x:m.x, y:m.y};
     else {
       if (snap.ph === 1 && !snap.pa) {
-        const v = inputVec(), sp = ((keys.ShiftLeft||keys.ShiftRight) ? 290 : 170) * (1 + 0.1*m.u[3]);
+        const v = inputVec(), sp = (isRun() ? 290 : 170) * (1 + 0.1*m.u[3]);
         pred.x = Math.min(2000-14, Math.max(14, pred.x + v.x*sp*dt));
         pred.y = Math.min(1400-14, Math.max(14, pred.y + v.y*sp*dt));
       }
@@ -185,9 +300,9 @@ function draw(){
       else { const k = 1 - Math.exp(-dt*6); pred.x += ex*k; pred.y += ey*k; }
     }
     let f = m.d ? (snap.p.find(p=>!p.d) || m) : pred;   // spectate a living teammate when down
-    cam.x = f.x - W/2; cam.y = f.y - H/2;
+    cam.x = f.x - W/S/2; cam.y = f.y - H/S/2;
   }
-  ctx.save(); ctx.translate(-cam.x, -cam.y);
+  ctx.save(); ctx.scale(S, S); ctx.translate(-cam.x, -cam.y);
 
   ctx.fillStyle = '#2a2d26'; ctx.fillRect(0,0,ARENA_W,ARENA_H);
   ctx.strokeStyle = '#343830'; ctx.lineWidth = 1; ctx.beginPath();
@@ -208,7 +323,7 @@ function draw(){
   for (const b of snap.b) { ctx.beginPath(); ctx.arc(b[0], b[1], 3, 0, 7); ctx.fill(); }
   snap.p.forEach(p0 => {
     const mine = p0.i === myId && pred && !p0.d;
-    const p = mine ? Object.assign({}, p0, {x: pred.x, y: pred.y, a: Math.atan2(mouse.y - (pred.y - cam.y), mouse.x - (pred.x - cam.x))}) : p0;
+    const p = mine ? Object.assign({}, p0, {x: pred.x, y: pred.y, a: (autoOn && !isFiring()) ? p0.a : aimAngle(pred)}) : p0;
     ctx.save(); ctx.translate(p.x, p.y);
     if (p.d) ctx.globalAlpha = .4;
     ctx.rotate(p.a);
@@ -227,7 +342,7 @@ function draw(){
 let swKey = '';
 function updateLobby(m){
   $('lobbyList').innerHTML = 'Lobby (' + snap.p.length + '/4):<br>' +
-    snap.p.map(p => '<span style="color:'+col(p)+'">' + esc(p.n) + '</span>').join(' Â· ');
+    snap.p.map(p => '<span style="color:'+col(p)+'">' + esc(p.n) + '</span>').join(' | ');
   const key = snap.p.map(p => p.i+':'+p.c).join(',');
   if (key === swKey) return;
   swKey = key;
@@ -252,6 +367,9 @@ function drawHud(W, H, m){
     $('lobbyBox').style.display = (showOverlay && !isSolo) ? 'block' : 'none';
     $('soloBox').style.display = (showOverlay && isSolo) ? 'block' : 'none';
   }
+  // on-screen pause button (touch + solo, only while a stage is running)
+  $('autoBtn').style.display = snap.ph === 1 ? 'block' : 'none';
+  $('pauseBtn').style.display = ($('pauseBtn').dataset.on && snap.ph === 1) ? 'block' : 'none';
   if (inLobby) {
     $('cards').style.display = 'none';
     if (!isSolo) updateLobby(m);
@@ -262,7 +380,7 @@ function drawHud(W, H, m){
   ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(W/2-200, 14, 400, 26);
   ctx.fillStyle = '#c93'; ctx.fillRect(W/2-200, 14, 400*Math.min(1, snap.k/snap.tg), 26);
   ctx.fillStyle = '#fff'; ctx.font = 'bold 16px Segoe UI'; ctx.textAlign = 'center';
-  ctx.fillText('Stage ' + snap.st + '  â€”  Kills ' + snap.k + ' / ' + snap.tg, W/2, 33);
+  ctx.fillText('Stage ' + snap.st + '  -  Kills ' + snap.k + ' / ' + snap.tg, W/2, 33);
   ctx.font = '13px Segoe UI'; ctx.fillText('Spawn rate: ' + snap.rate + ' zombies/sec', W/2, 56);
 
   if (m) {
@@ -280,8 +398,18 @@ function drawHud(W, H, m){
     ctx.fillText(p.n + ': ' + p.k + ' kills  HP ' + p.h, 20, 24 + i*20);
   });
 
+  // draw the virtual sticks
+  if (usingTouch && snap.ph === 1) {
+    for (const k of ['move','aim']) {
+      const s = stick[k]; if (!s) continue;
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.arc(s.ox, s.oy, STICK_R, 0, 7); ctx.stroke();
+      const v = stickVec(s);
+      ctx.fillStyle = k === 'aim' ? 'rgba(255,200,60,.55)' : 'rgba(255,255,255,.45)';
+      ctx.beginPath(); ctx.arc(s.ox + v.x * STICK_R, s.oy + v.y * STICK_R, 26, 0, 7); ctx.fill();
+    }
+  }
   let b = '', sub = '';
-  if (snap.pa) { b = 'PAUSED'; sub = 'Press ESC to resume'; }
+  if (snap.pa) { b = 'PAUSED'; sub = (isSolo ? '' : 'Paused by ' + esc(snap.pb) + ' - ') + (usingTouch ? 'tap || to resume' : 'press ESC to resume'); }
   else if (snap.ph === 2 && m && m.pk) { b = 'Upgrade chosen'; sub = 'Waiting for other players... ' + snap.tm; }
   else if (snap.ph === 3) { b = 'GAME OVER'; sub = 'Back to ' + (isSolo ? 'menu' : 'lobby') + ' in ' + snap.tm; }
   showCards(m);
