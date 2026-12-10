@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tichu</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%;background:#0e1014;color:#eee;font-family:Segoe UI,Arial,sans-serif;-webkit-user-select:none;user-select:none}
+  body{background:radial-gradient(ellipse at 50% 0%,#1d3b2b 0%,#0e1014 70%);min-height:100vh}
+  button,input{font:inherit;border:0;border-radius:8px;padding:9px 16px}
+  button{background:#3a8f4a;color:#fff;cursor:pointer;font-weight:600}
+  button:hover:not(:disabled){background:#46a858}
+  button:disabled{opacity:.35;cursor:not-allowed}
+  button.alt{background:#4a525c} button.alt:hover:not(:disabled){background:#5d6772}
+  button.gold{background:#c98a14} button.gold:hover:not(:disabled){background:#e0a02a}
+  button.red{background:#b8443c} button.red:hover:not(:disabled){background:#d2564d}
+  input{background:#1c222b;color:#fff;border:1px solid #3a4452;-webkit-user-select:text;user-select:text}
+  #hubLink{position:fixed;top:10px;left:10px;z-index:30;color:#9f9;text-decoration:none;font-size:14px;background:rgba(0,0,0,.5);padding:6px 10px;border-radius:6px}
+  .hidden{display:none!important}
+
+  /* ---- menu ---- */
+  #menu{max-width:640px;margin:0 auto;padding:70px 18px 40px;text-align:center}
+  #menu h1{font-size:clamp(36px,8vw,64px);margin:0;background:linear-gradient(90deg,#ffd76a,#ff8a5c);-webkit-background-clip:text;background-clip:text;color:transparent}
+  #menu p{color:#8a919c}
+  .tbl{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#18202a;border:1px solid #2d3a47;border-radius:12px;padding:12px 16px;margin:10px 0;text-align:left}
+  .tbl b{color:#ffd76a} .tbl small{color:#8a919c;display:block}
+  #nameIn{width:min(280px,80%);text-align:center;font-size:18px}
+
+  /* ---- game layout ---- */
+  #game{display:grid;grid-template-columns:1fr 290px;gap:12px;padding:46px 12px 12px;max-width:1380px;margin:0 auto;min-height:100vh}
+  #main{display:flex;flex-direction:column;gap:8px;min-width:0}
+  #scorebar{display:flex;justify-content:center;gap:26px;align-items:center;background:rgba(0,0,0,.35);border-radius:10px;padding:8px 14px;font-size:15px;flex-wrap:wrap}
+  .team{display:flex;gap:8px;align-items:baseline} .team b{font-size:24px;color:#ffd76a} .team.mine b{color:#7fe08f}
+  #board{display:grid;grid-template-columns:150px 1fr 150px;grid-template-rows:auto minmax(190px,1fr);gap:8px;
+    grid-template-areas:". top ." "left center right";background:#14442e;border:3px solid #0b2a1c;border-radius:18px;padding:10px;
+    box-shadow:inset 0 0 60px rgba(0,0,0,.45)}
+  #seat2{grid-area:top;justify-self:center} #seat1{grid-area:left;align-self:center} #seat3{grid-area:right;align-self:center}
+  #center{grid-area:center;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:190px}
+  .seatbox{background:rgba(0,0,0,.35);border:2px solid transparent;border-radius:12px;padding:8px 12px;text-align:center;min-width:130px}
+  .seatbox.turn{border-color:#ffd76a;box-shadow:0 0 18px rgba(255,215,106,.55)}
+  .seatbox.mate .nm{color:#7fe08f} .seatbox .nm{font-weight:700;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:180px}
+  .seatbox .meta{font-size:12px;color:#b8c4bd;margin-top:3px;min-height:16px}
+  .badge{display:inline-block;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700;margin:0 2px}
+  .b-t{background:#d9534f} .b-g{background:#9b2fd1} .b-o{background:#2f7fd1} .b-p{background:#555}
+  .backs{display:flex;justify-content:center;margin-top:5px;height:30px}
+  .backs i{width:16px;height:28px;margin-left:-9px;border-radius:3px;background:linear-gradient(135deg,#7a1f1f,#3a0f0f);border:1px solid #c8a24b}
+  .backs i:first-child{margin-left:0}
+  .plays{display:flex;flex-wrap:wrap;gap:10px 18px;justify-content:center}
+  .play{text-align:center;opacity:.55} .play.top{opacity:1}
+  .play .who{font-size:12px;color:#cfe6d6;margin-bottom:2px} .play .lbl{font-size:12px;color:#ffd76a;min-height:15px}
+  .play .row{display:flex;justify-content:center}
+  .play .row .card{margin-left:-26px} .play .row .card:first-child{margin-left:0}
+  #hint{font-size:14px;color:#dfeee4;text-align:center;min-height:20px}
+  #wishTag{font-size:13px;background:#6b2d86;border-radius:8px;padding:2px 10px}
+
+  /* ---- cards ---- */
+  .card{width:58px;height:86px;border-radius:8px;background:#fbf7ec;color:#222;border:1px solid #888;position:relative;flex:none;
+    box-shadow:0 2px 5px rgba(0,0,0,.5);font-weight:700;transition:transform .08s}
+  .card .rk{position:absolute;top:4px;left:6px;font-size:18px;line-height:1}
+  .card .st{position:absolute;bottom:6px;right:7px;font-size:26px;line-height:1}
+  .card .sm{position:absolute;top:24px;left:6px;font-size:13px;line-height:1}
+  .card.sp{background:linear-gradient(160deg,#fff4cf,#f3c25b)}
+  .card.sp .big{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:34px}
+  .card.sp .nm{position:absolute;bottom:3px;left:0;right:0;text-align:center;font-size:9px;letter-spacing:.3px;text-transform:uppercase}
+  .card.small{width:44px;height:66px} .card.small .rk{font-size:14px;top:3px;left:4px} .card.small .st{font-size:20px;bottom:4px;right:5px}
+  .card.small .sm{display:none} .card.small.sp .big{font-size:26px} .card.small.sp .nm{display:none}
+  #handwrap{background:rgba(0,0,0,.28);border-radius:14px;padding:10px 12px 8px}
+  #hand{display:flex;justify-content:center;padding-top:18px;min-height:112px;flex-wrap:nowrap}
+  #hand .card{margin-left:-16px;cursor:pointer} #hand .card:first-child{margin-left:0}
+  #hand .card:hover{transform:translateY(-6px)} #hand .card.sel{transform:translateY(-18px);outline:3px solid #ffd76a}
+  #hand .card.dim{opacity:.4}
+  #actions{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px;align-items:center}
+  #mine{display:flex;justify-content:center}
+  #mine .seatbox{display:flex;gap:10px;align-items:center;padding:5px 14px}
+  .slots{display:flex;gap:14px;justify-content:center;margin:6px 0}
+  .slot{width:78px;height:108px;border:2px dashed #7aa68a;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;font-size:12px;color:#b8d6c3;text-align:center;gap:3px;padding:4px}
+  .slot:hover{background:rgba(255,255,255,.07)}
+
+  /* ---- side panel ---- */
+  #side{display:flex;flex-direction:column;background:rgba(0,0,0,.35);border-radius:14px;padding:10px;min-height:300px;max-height:calc(100vh - 58px);position:sticky;top:46px}
+  #log{flex:1;overflow-y:auto;font-size:13px;line-height:1.4;-webkit-user-select:text;user-select:text}
+  #log div{padding:1px 0;color:#aeb8b2} #log .c b{color:#ffd76a} #log .c{color:#fff}
+  #chatIn{width:100%;margin-top:8px;font-size:14px;padding:8px 10px}
+
+  /* ---- overlays ---- */
+  .ov{position:fixed;inset:0;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;z-index:50;padding:14px}
+  .box{background:#1a222b;border:2px solid #3a4a58;border-radius:16px;padding:20px 24px;max-width:min(560px,94vw);max-height:92vh;overflow:auto;text-align:center}
+  .box h2{margin:0 0 10px;color:#ffd76a}
+  .wishrow{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:12px 0}
+  .wishrow button{min-width:46px}
+  table.sum{border-collapse:collapse;margin:10px auto;font-size:15px} table.sum td,table.sum th{padding:5px 14px;border-bottom:1px solid #2f3b46}
+  table.sum th{color:#aab3ae;font-weight:600} .sum .tot td{font-weight:800;color:#ffd76a;border-bottom:0}
+  .notes{font-size:13px;color:#aab3ae;margin:6px 0 12px}
+  #toast{position:fixed;left:50%;top:56px;transform:translateX(-50%);background:#b8443c;color:#fff;padding:9px 18px;border-radius:10px;z-index:80;font-size:14px;pointer-events:none;opacity:0;transition:opacity .25s}
+  #toast.on{opacity:1}
+  #lobbyBox{max-width:520px;margin:30px auto;background:rgba(0,0,0,.4);border-radius:16px;padding:18px 22px;text-align:center}
+  .lseat{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#18202a;border-radius:10px;padding:8px 14px;margin:8px 0}
+  .lseat .tm{font-size:12px;color:#8a919c}
+
+  @media (max-width:980px){
+    #game{grid-template-columns:1fr} #side{position:static;max-height:260px;min-height:180px}
+    #board{grid-template-columns:96px 1fr 96px} .seatbox{min-width:90px;padding:6px 8px} .seatbox .nm{max-width:90px;font-size:13px}
+    .card{width:48px;height:72px} .card .rk{font-size:15px} .card .st{font-size:21px} .card .sm{display:none}
+    .card.sp .big{font-size:28px} .card.sp .nm{display:none}
+    #hand .card{margin-left:-20px}
+    .card.small{width:38px;height:57px} .play .row .card{margin-left:-22px}
+  }
+</style>
+</head>
+<body>
+<a id="hubLink" href="/">&larr; Games</a>
+<div id="toast"></div>
+
+<div id="menu">
+  <h1>Tichu</h1>
+  <p>The classic partnership card game &mdash; you and the player opposite against the other two.<br>First team to 1000 points wins.</p>
+  <input id="nameIn" maxlength="12" placeholder="Your name">
+  <div style="margin:16px 0"><button class="gold" id="soloBtn" style="font-size:18px;padding:12px 26px">Play vs 3 bots</button></div>
+  <h3 style="margin:26px 0 4px;color:#ffd76a">Multiplayer tables</h3>
+  <p style="margin:0 0 6px;font-size:13px">Friends join the same table; empty seats are filled with bots when you start.</p>
+  <div id="tables"></div>
+  <p style="font-size:13px"><a href="#" id="rulesLink" style="color:#8fbf9f">How to play</a></p>
+</div>
+
+<div id="game" class="hidden">
+  <div id="main">
+    <div id="scorebar"></div>
+    <div id="lobbyBox" class="hidden"></div>
+    <div id="board">
+      <div id="seat2" class="seatbox"></div>
+      <div id="seat1" class="seatbox"></div>
+      <div id="center"></div>
+      <div id="seat3" class="seatbox"></div>
+    </div>
+    <div id="mine"></div>
+    <div id="handwrap">
+      <div id="panel"></div>
+      <div id="hand"></div>
+      <div id="actions"></div>
+    </div>
+  </div>
+  <div id="side">
+    <div id="log"></div>
+    <input id="chatIn" maxlength="120" placeholder="Chat - press Enter to send">
+  </div>
+</div>
+
+<div id="overlay" class="ov hidden"><div class="box" id="obox"></div></div>
+
+<script>
+const RN = {11:'J',12:'Q',13:'K',14:'A'};
+const SUITS = [['♣','#2a9d55'],['♦','#d9453f'],['★','#2f7fd1'],['♠','#444']];
+const SPECIAL = {52:['\u{1F004}','Mahjong'],53:['\u{1F415}','Dog'],54:['\u{1F525}','Phoenix'],55:['\u{1F409}','Dragon']};
+const rankName = r => RN[r] || String(r);
+
+let ws = null, S = null, sel = new Set(), slots = [null,null,null], wishCb = null, myName = '';
+
+function cardEl(id, cls) {
+  if (id >= 52) {
+    const [e, n] = SPECIAL[id];
+    return `<div class="card sp ${cls||''}" data-id="${id}"><div class="big">${e}</div><div class="nm">${n}</div></div>`;
+  }
+  const r = id % 13 + 2, [sym, col] = SUITS[Math.floor(id / 13)];
+  return `<div class="card ${cls||''}" data-id="${id}" style="color:${col}"><span class="rk">${rankName(r)}</span><span class="sm">${sym}</span><span class="st">${sym}</span></div>`;
+}
+
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('on');
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2600);
+}
+const $ = id => document.getElementById(id);
+const send = o => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+// ---------------- menu ----------------
+$('nameIn').value = localStorage.getItem('tichuName') || '';
+$('soloBtn').onclick = () => connect('solo');
+$('rulesLink').onclick = e => { e.preventDefault(); showRules(); };
+
+async function loadTables() {
+  try {
+    const rows = await (await fetch('/api/tichu/tables')).json();
+    $('tables').innerHTML = rows.map(r => `
+      <div class="tbl"><div><b>Table ${r.id}</b> &middot; ${r.players}/4 players
+        <small>${esc(r.state)}${r.names.length ? ' &middot; ' + r.names.map(esc).join(', ') : ''}</small></div>
+        <button data-t="${r.id}" ${r.players >= 4 ? 'disabled' : ''}>Join</button></div>`).join('');
+    $('tables').querySelectorAll('button').forEach(b => b.onclick = () => connect('table', b.dataset.t));
+  } catch {}
+}
+loadTables(); setInterval(() => { if (!ws) loadTables(); }, 4000);
+
+function connect(mode, table) {
+  myName = $('nameIn').value.trim() || 'Player';
+  localStorage.setItem('tichuName', myName);
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/tichu?mode=' + mode + (table ? '&table=' + table : ''));
+  ws.onopen = () => send({t: 'join', name: myName});
+  ws.onmessage = ev => {
+    const m = JSON.parse(ev.data);
+    if (m.t === 'st') { S = m; $('menu').classList.add('hidden'); $('game').classList.remove('hidden'); render(); }
+    else if (m.t === 'err') toast(m.m);
+    else if (m.t === 'full') { toast('That table is full.'); ws.close(); }
+  };
+  ws.onclose = () => { ws = null; S = null; sel.clear(); slots = [null,null,null]; hideOv(); $('game').classList.add('hidden'); $('menu').classList.remove('hidden'); loadTables(); };
+}
+
+// ---------------- helpers ----------------
+const rel = seat => (seat - S.you + 4) % 4;   // 0 me, 1 left, 2 partner (top), 3 right
+const teamOf = s => s % 2;
+function nameOf(i) { const s = S.seats[i]; return s.taken ? s.name : '(empty)'; }
+
+function seatBadges(s) {
+  let h = '';
+  if (s.call === 2) h += '<span class="badge b-g">GRAND TICHU</span>';
+  else if (s.call === 1) h += '<span class="badge b-t">TICHU</span>';
+  if (s.o) h += `<span class="badge b-o">${['', '1st', '2nd', '3rd', '4th'][s.o]} out</span>`;
+  else if (s.ps) h += '<span class="badge b-p">pass</span>';
+  return h;
+}
+
+function renderSeat(el, s, i) {
+  const isTurn = S.turn === i;
+  el.className = 'seatbox' + (isTurn ? ' turn' : '') + (rel(i) === 2 ? ' mate' : '');
+  let status = '';
+  if (S.ph === 1 && !s.gd) status = 'deciding…';
+  else if (S.ph === 2 && !s.gave) status = 'choosing cards…';
+  else if (isTurn) status = 'thinking…';
+  const nm = (s.bot ? '\u{1F916} ' : '') + esc(s.name);
+  const backs = s.n > 0 ? `<div class="backs">${'<i></i>'.repeat(Math.min(s.n, 14))}</div>` : '';
+  el.innerHTML = `<div class="nm">${nm}</div><div class="meta">${seatBadges(s)} ${s.n > 0 ? s.n + ' cards' : ''}</div>${backs}<div class="meta">${status}</div>`;
+}
+
+// ---------------- render ----------------
+function render() {
+  const me = S.you, myTeam = teamOf(me);
+  $('scorebar').innerHTML =
+    `<div class="team mine">Your team <b>${S.score[myTeam]}</b></div>
+     <div style="color:#8a919c">Round ${S.round || '-'} &middot; first to ${S.target}</div>
+     <div class="team">Opponents <b>${S.score[1 - myTeam]}</b></div>`;
+
+  // lobby
+  const lobby = S.ph === 0;
+  $('lobbyBox').classList.toggle('hidden', !lobby);
+  $('board').classList.toggle('hidden', lobby);
+  $('handwrap').classList.toggle('hidden', lobby);
+  $('mine').classList.toggle('hidden', lobby);
+  if (lobby) { renderLobby(); renderLog(); return; }
+
+  [1, 2, 3].forEach(r => { const i = (me + r) % 4; renderSeat($('seat' + r), S.seats[i], i); });
+  const ms = S.seats[me];
+  const mineEl = document.createElement('div');
+  mineEl.className = 'seatbox' + (S.turn === me ? ' turn' : '');
+  mineEl.innerHTML = `<div class="nm">${esc(ms.name)} (you)</div><div>${seatBadges(ms)}</div><div class="meta">${S.turn === me ? 'YOUR TURN' : ''}</div>`;
+  $('mine').innerHTML = ''; $('mine').appendChild(mineEl);
+
+  renderCenter();
+  renderHand();
+  renderLog();
+  renderOverlays();
+}
+
+function renderLobby() {
+  const rows = S.seats.map((s, i) => {
+    const who = s.taken ? esc(s.name) + (i === S.you ? ' (you)' : '') : '<i style="color:#667">empty - a bot will sit here</i>';
+    const btn = !s.taken ? `<button class="alt" data-s="${i}">Sit here</button>` : '';
+    return `<div class="lseat"><div><b>Seat ${i + 1}</b> <span class="tm">Team ${i % 2 + 1}${i === S.you ? ' - your team' : (i % 2 === S.you % 2 ? ' - your partner' : '')}</span><br>${who}</div>${btn}</div>`;
+  }).join('');
+  $('lobbyBox').innerHTML = `<h2 style="margin-top:0;color:#ffd76a">Table lobby</h2>
+    <div style="color:#8a919c;font-size:13px">Partners sit opposite each other: seats 1 &amp; 3 vs seats 2 &amp; 4.</div>${rows}
+    <button class="gold" id="startBtn" style="font-size:17px;padding:11px 24px">Start game</button>`;
+  $('lobbyBox').querySelectorAll('[data-s]').forEach(b => b.onclick = () => send({t: 'sit', seat: +b.dataset.s}));
+  $('startBtn').onclick = () => send({t: 'start'});
+}
+
+function renderCenter() {
+  // latest play per seat; the last one in the list is the one to beat
+  const plays = S.trick;
+  let h = '';
+  if (plays.length) {
+    h += '<div class="plays">' + plays.slice(-4).map((p, k, arr) => {
+      const top = k === arr.length - 1;
+      return `<div class="play ${top ? 'top' : ''}"><div class="who">${esc(nameOf(p.s))}</div>
+        <div class="row">${p.c.map(id => cardEl(id, 'small')).join('')}</div><div class="lbl">${esc(p.l)}</div></div>`;
+    }).join('') + '</div>';
+  } else if (S.ph === 3) {
+    h += `<div style="color:#8fbf9f;font-size:15px">${S.turn >= 0 ? esc(nameOf(S.turn)) + ' leads' : '…'}</div>`;
+  }
+  if (S.wish > 0) h += `<div id="wishTag">Wish: ${rankName(S.wish)}</div>`;
+  let hint = '';
+  if (S.ph === 1) hint = 'Look at your first 8 cards: call Grand Tichu (+/-200) or pass.';
+  else if (S.ph === 2) hint = 'Pick one card for each player. Tichu can be called now.';
+  else if (S.ph === 3) {
+    if (S.dragon) hint = 'You won with the Dragon - give the trick to an opponent.';
+    else if (S.turn === S.you) hint = S.trick.length ? 'Your turn - beat the play or pass.' : 'Your lead.';
+    if (S.must) hint = `You must play a ${rankName(S.must)} (Mahjong wish).`;
+  }
+  $('center').innerHTML = h + `<div id="hint">${hint}</div>`;
+}
+
+function renderHand() {
+  const hand = S.hand;
+  for (const id of [...sel]) if (!hand.includes(id)) sel.delete(id);
+  slots = slots.map(id => (id !== null && hand.includes(id)) ? id : null);
+  if (S.ph !== 2) slots = [null,null,null];
+  const inSlot = new Set(slots.filter(x => x !== null));
+  const mine = S.seats[S.you];
+  const passDone = S.ph === 2 && mine.gave;
+
+  $('hand').innerHTML = hand.filter(id => !inSlot.has(id)).map(id => cardEl(id, (sel.has(id) ? 'sel ' : '') + (passDone ? 'dim' : ''))).join('');
+  $('hand').querySelectorAll('.card').forEach(el => el.onclick = () => {
+    if (passDone) return;
+    const id = +el.dataset.id;
+    if (S.ph === 2 || S.ph === 3 || S.ph === 1) { if (sel.has(id)) sel.delete(id); else { if (S.ph === 2) sel.clear(); sel.add(id); } renderHand(); }
+  });
+
+  // panel above the hand
+  let panel = '';
+  if (S.ph === 2 && !passDone) {
+    const lbls = ['to ' + esc(nameOf((S.you + 1) % 4)), 'to partner', 'to ' + esc(nameOf((S.you + 3) % 4))];
+    panel = '<div class="slots">' + slots.map((id, k) => `<div class="slot" data-k="${k}">${id !== null ? cardEl(id, 'small') : ''}<span>${lbls[k]}</span></div>`).join('') + '</div>';
+  } else if (passDone) panel = '<div style="text-align:center;color:#8fbf9f">Waiting for the others to pass…</div>';
+  $('panel').innerHTML = panel;
+  $('panel').querySelectorAll('.slot').forEach(el => el.onclick = () => {
+    const k = +el.dataset.k;
+    if (sel.size === 1) { const id = [...sel][0]; slots[k] = id; sel.clear(); }
+    else if (slots[k] !== null) slots[k] = null;
+    renderHand();
+  });
+
+  // actions
+  const a = [];
+  if (S.ph === 1 && !mine.gd) {
+    a.push(`<button class="gold" id="bGrand">Grand Tichu!</button><button class="alt" id="bNoGrand">Pass</button>`);
+  } else if (S.ph === 2 && !passDone) {
+    a.push(`<button id="bPass3" ${slots.every(x => x !== null) ? '' : 'disabled'}>Pass cards</button>`);
+    if (mine.call === 0) a.push(`<button class="red" id="bTichu">Call Tichu</button>`);
+  } else if (S.ph === 3) {
+    const myTurn = S.turn === S.you;
+    a.push(`<button id="bPlay" ${sel.size ? '' : 'disabled'}>${myTurn ? 'Play' : 'Play (bomb)'}</button>`);
+    a.push(`<button class="alt" id="bPassTurn" ${myTurn && S.canPass ? '' : 'disabled'}>Pass</button>`);
+    if (mine.call === 0 && mine.n === 14) a.push(`<button class="red" id="bTichu">Call Tichu</button>`);
+    a.push(`<button class="alt" id="bClear" ${sel.size ? '' : 'disabled'}>Clear</button>`);
+  }
+  $('actions').innerHTML = a.join('');
+  const on = (id, f) => { const e = $(id); if (e) e.onclick = f; };
+  on('bGrand', () => send({t: 'grand', v: true}));
+  on('bNoGrand', () => send({t: 'grand', v: false}));
+  on('bTichu', () => send({t: 'tichu'}));
+  on('bClear', () => { sel.clear(); renderHand(); });
+  on('bPass3', () => { send({t: 'pass3', cards: slots}); });
+  on('bPassTurn', () => send({t: 'pass'}));
+  on('bPlay', () => {
+    const cards = [...sel];
+    const go = wish => { send({t: 'play', cards, wish}); sel.clear(); };
+    if (cards.includes(52)) askWish(go); else go(0);
+  });
+}
+
+function renderLog() {
+  const el = $('log');
+  const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+  el.innerHTML = S.log.map(e => e.c ? `<div class="c"><b>${esc(e.n)}:</b> ${esc(e.m)}</div>` : `<div>${esc(e.m)}</div>`).join('');
+  if (atBottom) el.scrollTop = el.scrollHeight;
+}
+
+// ---------------- overlays ----------------
+let ovLock = false;   // a local dialog (wish / rules) is open: live updates must not replace it
+function hideOv() { ovLock = false; $('overlay').classList.add('hidden'); }
+function showOv(html) { $('obox').innerHTML = html; $('overlay').classList.remove('hidden'); }
+
+function askWish(done) {
+  ovLock = true;
+  let b = '';
+  for (let r = 2; r <= 14; r++) b += `<button class="alt" data-w="${r}">${rankName(r)}</button>`;
+  showOv(`<h2>Mahjong wish</h2><div>Name a rank that must be played by the next player who can.</div>
+    <div class="wishrow">${b}</div><button id="noWish">No wish</button>`);
+  $('obox').querySelectorAll('[data-w]').forEach(x => x.onclick = () => { hideOv(); done(+x.dataset.w); });
+  $('noWish').onclick = () => { hideOv(); done(0); };
+}
+
+function showRules() {
+  ovLock = true;
+  showOv(`<h2>How to play Tichu</h2><div style="text-align:left;font-size:14px;line-height:1.5;max-width:520px">
+  <p><b>Goal:</b> get rid of all your cards. Teams are partners sitting opposite. First team to 1000 points wins.</p>
+  <p><b>Round:</b> deal 8 cards &rarr; optionally call <b>Grand Tichu</b> (+/-200) &rarr; get 6 more &rarr; pass one card to each other player &rarr; play. Call <b>Tichu</b> (+/-100) any time before you play your first card; it succeeds if you go out first.</p>
+  <p><b>Play:</b> the leader plays a combination, others must play the same kind with a higher rank, or pass. Combos: single, pair, triple, full house, straight (5+), consecutive pairs (2+ pairs). <b>Bombs</b> (four of a kind or a same-suit straight of 5+) beat anything and can be played out of turn.</p>
+  <p><b>Specials:</b> <b>Mahjong</b> (1) leads first and lets you wish for a rank. <b>Dog</b> passes the lead to your partner. <b>Phoenix</b> is wild (not in bombs), or a single worth +0.5 over the current card, -25 points. <b>Dragon</b> is the top single (25 points) but you must give the trick to an opponent.</p>
+  <p><b>Scoring:</b> Kings and 10s = 10, 5s = 5, Dragon = 25, Phoenix = -25. A 1-2 finish scores 200. The last player's tricks go to the first player out and their hand to the other team.</p></div>
+  <button id="closeOv">Got it</button>`);
+  $('closeOv').onclick = hideOv;
+}
+
+function renderOverlays() {
+  if (ovLock) return;
+  const me = S.you, myTeam = teamOf(me);
+  if (S.ph === 3 && S.dragon) {
+    const a = (me + 1) % 4, b = (me + 3) % 4;
+    showOv(`<h2>Dragon!</h2><div>Give the trick to an opponent:</div>
+      <div class="wishrow"><button id="dA">${esc(nameOf(a))} (${S.seats[a].n} cards)</button><button id="dB">${esc(nameOf(b))} (${S.seats[b].n} cards)</button></div>`);
+    $('dA').onclick = () => { hideOv(); send({t: 'dragon', to: a}); };
+    $('dB').onclick = () => { hideOv(); send({t: 'dragon', to: b}); };
+    return;
+  }
+  if (S.ph === 4 && S.sum) {
+    const u = S.sum, t = myTeam, o = 1 - t;
+    const row = (lbl, arr) => `<tr><td style="text-align:left">${lbl}</td><td>${arr[t]}</td><td>${arr[o]}</td></tr>`;
+    const win = u.final ? (u.winner === t ? 'You win the game!' : 'The opponents win the game.') : 'Round over';
+    const ready = S.seats[me].rd;
+    showOv(`<h2>${win}</h2>
+      <table class="sum"><tr><th></th><th>Your team</th><th>Opponents</th></tr>
+        ${row('Card points', u.cards)}${row('1-2 finish', u.oneTwo)}${row('Tichu bonus', u.bonus)}
+        <tr class="tot"><td style="text-align:left">Round total</td><td>${u.total[t]}</td><td>${u.total[o]}</td></tr>
+        <tr class="tot"><td style="text-align:left">Game score</td><td>${u.score[t]}</td><td>${u.score[o]}</td></tr></table>
+      <div class="notes">${u.notes.map(esc).join('<br>')}</div>
+      ${u.final ? '<button class="gold" id="again">Play again</button>'
+        : `<button id="rdy" ${ready ? 'disabled' : ''}>${ready ? 'Waiting for others…' : 'Next round'}</button><div class="notes">Starts automatically in ${S.deadline}s</div>`}`);
+    if (u.final) $('again').onclick = () => { hideOv(); send({t: 'again'}); };
+    else $('rdy').onclick = () => send({t: 'ready'});
+    return;
+  }
+  hideOv();
+}
+
+// Enter sends chat
+$('chatIn').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.value.trim()) { send({t: 'chat', m: e.target.value}); e.target.value = ''; }
+});
+</script>
+</body>
+</html>
