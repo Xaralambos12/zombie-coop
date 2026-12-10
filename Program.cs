@@ -3,6 +3,14 @@ using System.Collections.Concurrent;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
+using TichuGame;
+
+// Dev check: run bot-only Tichu games to completion to catch rule/flow bugs
+if (args.Length >= 1 && args[0] == "--tichu-sim")
+{
+    TichuTable.Simulate(args.Length > 1 && int.TryParse(args[1], out var simGames) ? simGames : 20);
+    return;
+}
 
 var builder = WebApplication.CreateBuilder(args);
 // Hosting platforms provide the port via PORT; locally we default to 5000
@@ -41,6 +49,30 @@ app.Map("/ws", async ctx =>
     using var cts = CancellationTokenSource.CreateLinkedTokenSource(app.Lifetime.ApplicationStopping);
     _ = soloGame.RunAsync(cts.Token);
     try { await soloGame.HandleClientAsync(ws, ctx.RequestAborted); }
+    finally { cts.Cancel(); }
+});
+
+// ---- Tichu: three shared tables, plus private solo tables (you + 3 bots) ----
+var tichuTables = Enumerable.Range(0, 3).Select(_ => new TichuTable(solo: false)).ToArray();
+foreach (var t in tichuTables) _ = t.RunAsync(app.Lifetime.ApplicationStopping);
+
+app.MapGet("/api/tichu/tables", () => Results.Json(tichuTables.Select((t, i) => t.Info(i + 1))));
+
+app.Map("/ws/tichu", async ctx =>
+{
+    if (!ctx.WebSockets.IsWebSocketRequest) { ctx.Response.StatusCode = 400; return; }
+    bool solo = ctx.Request.Query["mode"] == "solo";
+    using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
+    if (!solo)
+    {
+        int.TryParse(ctx.Request.Query["table"], out int no);
+        await tichuTables[Math.Clamp(no, 1, tichuTables.Length) - 1].HandleClientAsync(ws, ctx.RequestAborted);
+        return;
+    }
+    var table = new TichuTable(solo: true);
+    using var cts = CancellationTokenSource.CreateLinkedTokenSource(app.Lifetime.ApplicationStopping);
+    _ = table.RunAsync(cts.Token);
+    try { await table.HandleClientAsync(ws, ctx.RequestAborted); }
     finally { cts.Cancel(); }
 });
 
