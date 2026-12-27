@@ -7,7 +7,9 @@
 <style>
   *{box-sizing:border-box}
   html,body{margin:0;min-height:100%;background:#0e1014;color:#eee;font-family:Segoe UI,Arial,sans-serif;-webkit-user-select:none;user-select:none}
-  body{background:radial-gradient(ellipse at 50% 0%,#1d3b4a 0%,#0e1014 70%);min-height:100vh}
+  /* the game page sits on a dark wooden table (soft grain made of repeating stripes) */
+  body{background:radial-gradient(ellipse at 50% 30%,rgba(0,0,0,0) 0%,rgba(0,0,0,.55) 100%),
+    repeating-linear-gradient(90deg,#4b3220 0,#4b3220 46px,#452e1d 46px,#452e1d 92px,#4f3623 92px,#4f3623 140px);min-height:100vh}
   button,input{font:inherit;border:0;border-radius:8px;padding:8px 14px}
   button{background:#3a8f4a;color:#fff;cursor:pointer;font-weight:600}
   button:hover:not(:disabled){background:#46a858}
@@ -33,10 +35,12 @@
 
   /* ---- game layout: board on the left, control panel on the right ---- */
   #game{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:12px;padding:44px 12px 12px;max-width:1250px;margin:0 auto}
-  #boardWrap{background:#1b4f72;border-radius:16px;border:3px solid #123;padding:6px;align-self:start}
+  /* wooden frame around the sea, like the box-lid frame of the real board */
+  #boardWrap{background:#1b5f8c;border-radius:14px;border:14px solid #7a4a22;border-image:none;padding:0;align-self:start;overflow:hidden;
+    box-shadow:inset 0 0 0 3px #4a2d12,inset 0 0 18px rgba(0,0,0,.6),0 10px 30px rgba(0,0,0,.6)}
   #board{width:100%;height:auto;max-height:calc(100vh - 70px);display:block}
   #panel{display:flex;flex-direction:column;gap:8px;min-width:0}
-  .box{background:rgba(0,0,0,.38);border:1px solid #2d3a47;border-radius:12px;padding:8px 10px}
+  .box{background:rgba(30,18,8,.72);border:1px solid #8a5a2b;border-radius:12px;padding:8px 10px;box-shadow:0 2px 8px rgba(0,0,0,.4)}
   #status{font-weight:700;color:#ffd76a;min-height:22px}
   .pl{display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:8px;border:2px solid transparent;font-size:14px}
   .pl.turn{border-color:#ffd76a;background:rgba(255,215,106,.08)}
@@ -44,13 +48,30 @@
   .pl .nm{font-weight:700;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .pl .st{color:#aab3ae;font-size:12px;white-space:nowrap}
   .pl .vp{color:#ffd76a;font-weight:700}
+  /* ---- resource cards: tall cream-bordered cards, one per resource, with a count badge ---- */
   #hand{display:flex;gap:6px;justify-content:space-between}
-  .rc{flex:1;text-align:center;border-radius:8px;padding:5px 0;border:2px solid #000;color:#111;font-weight:700}
-  .rc .e{font-size:20px;display:block} .rc .n{font-size:18px}
-  .rc.zero{opacity:.35}
+  .rc{flex:1;position:relative;aspect-ratio:2/3;border-radius:9px;background:#f8f1dc;border:2px solid #d6c9a0;padding:4px;
+      display:flex;flex-direction:column;box-shadow:0 2px 5px rgba(0,0,0,.5);transition:transform .15s}
+  .rc:hover{transform:translateY(-4px)}
+  .rc .art{flex:1;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:26px;border:1px solid rgba(0,0,0,.35);
+      box-shadow:inset 0 0 8px rgba(0,0,0,.35)}
+  .rc .nm{font-size:9px;font-weight:800;text-align:center;color:#3a2e14;margin-top:3px;letter-spacing:.3px;text-transform:uppercase}
+  .rc .n{position:absolute;top:-7px;right:-7px;min-width:22px;height:22px;border-radius:11px;background:#c8261f;color:#fff;font-size:13px;font-weight:800;
+      display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.6)}
+  /* extra copies peek out from behind the top card, like a small stack */
+  .rc.s2{box-shadow:2px 2px 0 #cdbf90,0 2px 5px rgba(0,0,0,.5)} .rc.s3{box-shadow:2px 2px 0 #cdbf90,4px 4px 0 #b9ab7c,0 2px 5px rgba(0,0,0,.5)}
+  .rc.zero{opacity:.3;filter:grayscale(.6)} .rc.zero .n{display:none}
   #dice{display:flex;gap:6px;align-items:center}
-  .die{width:34px;height:34px;border-radius:7px;background:#fbf7ec;color:#222;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;border:2px solid #888}
-  #devs button{margin:2px 4px 2px 0;padding:5px 9px;font-size:13px}
+  .die{width:36px;height:36px;border-radius:8px;background:#fbf7ec;color:#222;display:flex;align-items:center;justify-content:center;font-size:30px;line-height:1;border:2px solid #aaa;box-shadow:0 2px 4px rgba(0,0,0,.5)}
+  /* ---- development cards: parchment cards; playable ones glow and can be clicked ---- */
+  #devs{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .dc{width:74px;aspect-ratio:2/3;border-radius:9px;background:linear-gradient(160deg,#f6e9c0,#d9c28a);border:2px solid #8a6a2b;padding:4px;color:#3a2810;
+      display:flex;flex-direction:column;align-items:center;text-align:center;box-shadow:0 2px 5px rgba(0,0,0,.5);position:relative;font-family:Georgia,serif}
+  .dc .ic{font-size:26px;margin-top:4px} .dc .tt{font-size:10px;font-weight:800;line-height:1.1;margin-top:2px}
+  .dc .ds{font-size:8px;line-height:1.1;margin-top:auto;opacity:.8}
+  .dc .q{position:absolute;top:-7px;right:-7px;min-width:20px;height:20px;border-radius:10px;background:#3a2810;color:#fff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid #f6e9c0}
+  .dc.play{cursor:pointer;border-color:#ffd76a;box-shadow:0 0 10px #ffd76a,0 2px 5px rgba(0,0,0,.5)} .dc.play:hover{transform:translateY(-4px)}
+  .dc.off{opacity:.5;filter:grayscale(.5)} .dc.new::after{content:"NEW";position:absolute;bottom:3px;font-size:8px;font-weight:800;color:#b8443c}
   #log{font-size:12px;color:#aab3ae;max-height:110px;overflow-y:auto;-webkit-user-select:text;user-select:text}
   #chatLog{max-height:90px;overflow-y:auto;font-size:13px;-webkit-user-select:text;user-select:text} #chatLog b{color:#ffd76a}
   #chatIn{width:100%;font-size:13px;padding:6px 9px;margin-top:4px}
@@ -206,73 +227,143 @@ function render() {
   drawBoard(); drawPanel(); drawOverlay();
 }
 
+// Little illustrations drawn on each terrain tile so the board looks like the printed one.
+// Positions come from a tiny seeded random generator, so a tile looks the same on every redraw.
+function terrainArt(res, cx, cy, i) {
+  let seed = (i + 3) * 7919;
+  const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  const R = SC * 0.78;
+  const spots = n => Array.from({length: n}, () => [cx + (rnd() - .5) * R * 1.7, cy + (rnd() - .5) * R * 1.5]).sort((a, b) => a[1] - b[1]);
+  let a = '';
+  if (res === 0) {            // forest: pine trees (back row first so front trees overlap them)
+    for (const [x, y] of spots(11)) { const s = 8 + rnd() * 4;
+      a += `<rect x="${x - 1.5}" y="${y + s * .5}" width="3" height="5" fill="#5a3a1a"/>
+            <polygon points="${x},${y - s * 1.7} ${x - s * .85},${y + s * .6} ${x + s * .85},${y + s * .6}" fill="#1f6130" stroke="#0f3a19" stroke-width="1"/>
+            <polygon points="${x},${y - s * 1.7} ${x - s * .3},${y - s * .5} ${x + s * .55},${y + s * .1} ${x + s * .85},${y + s * .6}" fill="#2f8a43" opacity=".55"/>`; }
+  } else if (res === 1) {     // hills: rows of bricks
+    for (let r = -4; r <= 4; r++) for (let c = -5; c <= 5; c++) {
+      const x = cx + c * 15 + (r % 2 ? 7 : 0), y = cy + r * 9;
+      a += `<rect x="${x - 7}" y="${y - 4}" width="14" height="8" rx="1.5" fill="${(r + c) % 3 ? '#c76a3a' : '#a9532b'}" stroke="#7a3a1c" stroke-width=".8" opacity=".85"/>`;
+    }
+  } else if (res === 2) {     // pasture: little sheep
+    for (const [x, y] of spots(5)) a += `<ellipse cx="${x}" cy="${y + 5}" rx="11" ry="7" fill="#fbfbf3" stroke="#999" stroke-width="1"/>
+        <circle cx="${x - 5}" cy="${y + 2}" r="4" fill="#fff"/><circle cx="${x + 3}" cy="${y + 1}" r="4.5" fill="#fff"/>
+        <circle cx="${x + 11}" cy="${y + 4}" r="3.6" fill="#2a2a2a"/>
+        <rect x="${x - 6}" y="${y + 10}" width="2" height="4" fill="#2a2a2a"/><rect x="${x + 3}" y="${y + 10}" width="2" height="4" fill="#2a2a2a"/>`;
+  } else if (res === 3) {     // fields: furrows with wheat ears
+    for (let r = -5; r <= 5; r++) a += `<line x1="${cx - 60}" y1="${cy + r * 10}" x2="${cx + 60}" y2="${cy + r * 10 - 12}" stroke="#c9a21f" stroke-width="3" opacity=".7"/>`;
+    for (const [x, y] of spots(12)) a += `<line x1="${x}" y1="${y + 8}" x2="${x}" y2="${y - 6}" stroke="#8a6a12" stroke-width="1.5"/>
+        <ellipse cx="${x - 3}" cy="${y - 2}" rx="2" ry="4" fill="#f5d44a" transform="rotate(-25 ${x - 3} ${y - 2})"/><ellipse cx="${x + 3}" cy="${y - 2}" rx="2" ry="4" fill="#f5d44a" transform="rotate(25 ${x + 3} ${y - 2})"/>
+        <ellipse cx="${x}" cy="${y - 7}" rx="2" ry="4.5" fill="#ffe36a"/>`;
+  } else if (res === 4) {     // mountains: grey peaks with snow caps
+    for (const [x, y, s] of [[cx - 22, cy + 14, 30], [cx + 22, cy + 16, 34], [cx, cy - 6, 40]])
+      a += `<polygon points="${x},${y - s} ${x - s * .8},${y + s * .4} ${x + s * .8},${y + s * .4}" fill="#8b949e" stroke="#4d555d" stroke-width="1.5"/>
+            <polygon points="${x},${y - s} ${x - s * .8},${y + s * .4} ${x},${y + s * .1}" fill="#6c757e" opacity=".6"/>
+            <polygon points="${x},${y - s} ${x - s * .25},${y - s * .6} ${x - s * .08},${y - s * .68} ${x + s * .1},${y - s * .55} ${x + s * .26},${y - s * .62}" fill="#fff"/>`;
+  } else {                    // desert: dunes and a cactus
+    a += `<path d="M ${cx - 60} ${cy + 25} Q ${cx - 30} ${cy + 5} ${cx} ${cy + 25} T ${cx + 60} ${cy + 25}" fill="none" stroke="#b79d58" stroke-width="2.5"/>
+          <path d="M ${cx - 60} ${cy - 20} Q ${cx - 30} ${cy - 38} ${cx} ${cy - 20} T ${cx + 60} ${cy - 20}" fill="none" stroke="#b79d58" stroke-width="2.5"/>
+          <rect x="${cx + 18}" y="${cy + 20}" width="6" height="20" rx="3" fill="#3e8a4a"/><rect x="${cx + 10}" y="${cy + 26}" width="4" height="10" rx="2" fill="#3e8a4a"/><rect x="${cx + 28}" y="${cy + 24}" width="4" height="10" rx="2" fill="#3e8a4a"/>`;
+  }
+  return a;
+}
+
+const TERRAIN_GRAD = [['#58a95a', '#2f7d3a'], ['#e49a63', '#b5532f'], ['#c6ec8a', '#8fc455'], ['#f7e27a', '#d9b92e'], ['#c4cbd2', '#808a94'], ['#f1e2ae', '#cdb676']];
+
 function drawBoard() {
   // Fit the viewBox around all vertices with a margin for the harbours
   const xs = geo.v.map(p => p[0]), ys = geo.v.map(p => p[1]);
-  const pad = 1.5, x0 = Math.min(...xs) - pad, x1 = Math.max(...xs) + pad, y0 = Math.min(...ys) - pad, y1 = Math.max(...ys) + pad;
+  const pad = 1.7, x0 = Math.min(...xs) - pad, x1 = Math.max(...xs) + pad, y0 = Math.min(...ys) - pad, y1 = Math.max(...ys) + pad;
   const svg = $('board');
   svg.setAttribute('viewBox', `${x0 * SC} ${y0 * SC} ${(x1 - x0) * SC} ${(y1 - y0) * SC}`);
   const P = i => [geo.v[i][0] * SC, geo.v[i][1] * SC];
-  let h = '';
+  const poly = hx => hx.v.map(v => P(v).join(',')).join(' ');
 
-  // 1. hexes: terrain colour + number token
-  const robberMode = myTurn() && S.ph === PH.PLAY && S.sub === SUB.ROBBER;
+  // ---- shared definitions: ocean, terrain gradients, drop shadow, per-hex clip paths ----
+  let h = `<defs>
+    <linearGradient id="ocean" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f8cc0"/><stop offset="1" stop-color="#1b5f8c"/></linearGradient>
+    <pattern id="waves" width="46" height="22" patternUnits="userSpaceOnUse"><path d="M0 11 Q11.5 0 23 11 T46 11" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="2"/></pattern>
+    <filter id="sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="1.5" dy="2.5" stdDeviation="1.8" flood-opacity=".55"/></filter>
+    ${TERRAIN_GRAD.map((g, k) => `<radialGradient id="tg${k}" cx=".5" cy=".45" r=".7"><stop offset="0" stop-color="${g[0]}"/><stop offset="1" stop-color="${g[1]}"/></radialGradient>`).join('')}
+    ${geo.hexes.map((hx, i) => `<clipPath id="hc${i}"><polygon points="${poly(hx)}"/></clipPath>`).join('')}
+  </defs>
+  <rect x="${x0 * SC}" y="${y0 * SC}" width="${(x1 - x0) * SC}" height="${(y1 - y0) * SC}" fill="url(#ocean)"/>
+  <rect x="${x0 * SC}" y="${y0 * SC}" width="${(x1 - x0) * SC}" height="${(y1 - y0) * SC}" fill="url(#waves)"/>`;
+
+  // 1. island: a sandy beach ring under the tiles, then each tile with its terrain art and number token
+  geo.hexes.forEach(hx => { h += `<polygon points="${poly(hx)}" fill="#e9d9a6" stroke="#e9d9a6" stroke-width="16" stroke-linejoin="round"/>`; });
   geo.hexes.forEach((hx, i) => {
-    const res = S.hexRes[i], pts = hx.v.map(v => P(v).join(',')).join(' ');
-    h += `<polygon points="${pts}" fill="${res < 0 ? DESERT : RCOL[res]}" stroke="#2a2a2a" stroke-width="2"/>`;
-    const cx = hx.x * SC, cy = hx.y * SC;
-    if (res >= 0) h += `<text x="${cx}" y="${cy - 20}" font-size="17" text-anchor="middle">${EM[res]}</text>`;
+    const res = S.hexRes[i], cx = hx.x * SC, cy = hx.y * SC;
+    h += `<polygon points="${poly(hx)}" fill="url(#tg${res < 0 ? 5 : res})" stroke="#3b3320" stroke-width="2.5" stroke-linejoin="round"/>
+          <g clip-path="url(#hc${i})">${terrainArt(res, cx, cy, i)}</g>
+          <polygon points="${poly(hx)}" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="1.5" stroke-linejoin="round"/>`;
     const n = S.hexNum[i];
-    if (n) {
+    if (n) {   // cardboard number token with probability dots (6 and 8 in red, like the real game)
       const hot = n === 6 || n === 8, pips = 6 - Math.abs(7 - n);
-      h += `<circle cx="${cx}" cy="${cy + 4}" r="15" fill="#f5ecd0" stroke="#8a7a50" stroke-width="1.5"/>
-            <text x="${cx}" y="${cy + 10}" font-size="${hot ? 18 : 16}" font-weight="800" text-anchor="middle" fill="${hot ? '#c8261f' : '#222'}">${n}</text>
-            <text x="${cx}" y="${cy + 21}" font-size="7" text-anchor="middle" fill="${hot ? '#c8261f' : '#555'}">${'•'.repeat(pips)}</text>`;
+      h += `<g filter="url(#sh)"><circle cx="${cx}" cy="${cy}" r="16.5" fill="#f4e7bd" stroke="#a88f50" stroke-width="2"/>
+            <circle cx="${cx}" cy="${cy}" r="13.5" fill="none" stroke="#cdb67a" stroke-width=".8"/></g>
+            <text x="${cx}" y="${cy + 4}" font-size="${hot ? 17 : 15}" font-weight="800" font-family="Georgia,serif" text-anchor="middle" fill="${hot ? '#c8261f' : '#2a2418'}">${n}</text>
+            <text x="${cx}" y="${cy + 12}" font-size="7" text-anchor="middle" fill="${hot ? '#c8261f' : '#5a4a28'}">${'•'.repeat(pips)}</text>`;
     }
   });
 
-  // 2. harbours: a label just outside the coast with two lines to the vertices it serves
+  // 2. harbours: a little ship out at sea, tied to the coast by two wooden piers
   geo.ports.forEach((pv, i) => {
     const a = P(pv[0]), b = P(pv[1]), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, len = Math.hypot(mx, my) || 1;
-    const lx = mx + mx / len * 34, ly = my + my / len * 34, t = S.portType[i];
-    h += `<line x1="${a[0]}" y1="${a[1]}" x2="${lx}" y2="${ly}" stroke="#d9c8a0" stroke-width="2"/><line x1="${b[0]}" y1="${b[1]}" x2="${lx}" y2="${ly}" stroke="#d9c8a0" stroke-width="2"/>
-          <circle cx="${lx}" cy="${ly}" r="16" fill="#f3e6c4" stroke="#7a6a40" stroke-width="2"/>
-          <text x="${lx}" y="${ly - 1}" font-size="9" font-weight="700" text-anchor="middle" fill="#222">${t === 5 ? '3:1' : '2:1'}</text>
-          <text x="${lx}" y="${ly + 10}" font-size="10" text-anchor="middle">${t === 5 ? '?' : EM[t]}</text>`;
+    const lx = mx + mx / len * 40, ly = my + my / len * 40, t = S.portType[i];
+    h += `<line x1="${a[0]}" y1="${a[1]}" x2="${lx}" y2="${ly}" stroke="#6b4423" stroke-width="4" stroke-linecap="round"/>
+          <line x1="${b[0]}" y1="${b[1]}" x2="${lx}" y2="${ly}" stroke="#6b4423" stroke-width="4" stroke-linecap="round"/>
+          <g filter="url(#sh)"><path d="M ${lx - 17} ${ly + 3} L ${lx + 17} ${ly + 3} L ${lx + 11} ${ly + 12} L ${lx - 11} ${ly + 12} Z" fill="#8a5a2b" stroke="#4a2d12" stroke-width="1.5"/>
+          <polygon points="${lx},${ly - 17} ${lx},${ly + 2} ${lx + 13},${ly + 2}" fill="#fbf7ec" stroke="#888" stroke-width="1"/>
+          <rect x="${lx - 1}" y="${ly - 17}" width="2" height="20" fill="#4a2d12"/></g>
+          <rect x="${lx - 19}" y="${ly + 13}" width="38" height="14" rx="7" fill="#f3e6c4" stroke="#7a6a40" stroke-width="1.5"/>
+          <text x="${lx}" y="${ly + 24}" font-size="10" font-weight="700" text-anchor="middle" fill="#222">${t === 5 ? '3:1 ?' : '2:1 ' + EM[t]}</text>`;
   });
 
-  // 3. roads (dark outline underneath, player colour on top)
+  // 3. roads: wooden bars (dark outline, player colour, light top edge), shortened so corners stay visible
   S.eOwner.forEach((o, e) => {
     if (o < 0) return;
-    const a = P(geo.e[e][0]), b = P(geo.e[e][1]);
-    h += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#000" stroke-width="11" stroke-linecap="round"/>
-          <line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${PCOL[o]}" stroke-width="7" stroke-linecap="round"/>`;
+    let [ax, ay] = P(geo.e[e][0]), [bx, by] = P(geo.e[e][1]);
+    const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy), ux = dx / L * 7, uy = dy / L * 7;
+    ax += ux; ay += uy; bx -= ux; by -= uy;
+    h += `<g filter="url(#sh)"><line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="#1a1208" stroke-width="12" stroke-linecap="butt"/>
+          <line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="${PCOL[o]}" stroke-width="8.5" stroke-linecap="butt"/></g>
+          <line x1="${ax}" y1="${ay - 2}" x2="${bx}" y2="${by - 2}" stroke="rgba(255,255,255,.4)" stroke-width="2"/>`;
   });
 
-  // 4. buildings: settlement = small house, city = bigger house with a tower
+  // 4. buildings: settlement = house with a darker roof, city = taller building with a tower
   S.vOwner.forEach((o, v) => {
     if (o < 0) return;
     const [x, y] = P(v), c = PCOL[o];
-    if (S.vLvl[v] === 1) h += `<polygon points="${x - 9},${y + 8} ${x - 9},${y - 3} ${x},${y - 12} ${x + 9},${y - 3} ${x + 9},${y + 8}" fill="${c}" stroke="#000" stroke-width="2"/>`;
-    else h += `<polygon points="${x - 13},${y + 10} ${x - 13},${y - 4} ${x - 4},${y - 4} ${x - 4},${y - 14} ${x + 3},${y - 20} ${x + 10},${y - 14} ${x + 10},${y - 4} ${x + 13},${y - 4} ${x + 13},${y + 10}" fill="${c}" stroke="#000" stroke-width="2"/>`;
+    if (S.vLvl[v] === 1) h += `<g filter="url(#sh)"><rect x="${x - 9}" y="${y - 4}" width="18" height="13" fill="${c}" stroke="#1a1208" stroke-width="2"/>
+        <polygon points="${x - 12},${y - 3} ${x},${y - 15} ${x + 12},${y - 3}" fill="${c}" stroke="#1a1208" stroke-width="2" stroke-linejoin="round"/></g>
+        <polygon points="${x - 12},${y - 3} ${x},${y - 15} ${x + 12},${y - 3}" fill="rgba(0,0,0,.28)"/><rect x="${x - 2}" y="${y + 2}" width="4" height="7" fill="rgba(0,0,0,.35)"/>`;
+    else h += `<g filter="url(#sh)"><rect x="${x - 15}" y="${y - 2}" width="30" height="12" fill="${c}" stroke="#1a1208" stroke-width="2"/>
+        <rect x="${x - 15}" y="${y - 12}" width="14" height="10" fill="${c}" stroke="#1a1208" stroke-width="2"/>
+        <polygon points="${x - 17},${y - 11} ${x - 8},${y - 21} ${x + 1},${y - 11}" fill="${c}" stroke="#1a1208" stroke-width="2" stroke-linejoin="round"/></g>
+        <polygon points="${x - 17},${y - 11} ${x - 8},${y - 21} ${x + 1},${y - 11}" fill="rgba(0,0,0,.28)"/><rect x="${x + 4}" y="${y + 3}" width="5" height="7" fill="rgba(0,0,0,.35)"/>`;
   });
 
-  // 5. the robber sits on its hex
+  // 5. the robber: a dark pawn standing on its hex
   if (S.robber >= 0) {
-    const hx = geo.hexes[S.robber];
-    h += `<ellipse cx="${hx.x * SC + 22}" cy="${hx.y * SC + 14}" rx="9" ry="14" fill="#222" stroke="#999" stroke-width="2"/><circle cx="${hx.x * SC + 22}" cy="${hx.y * SC + 0}" r="7" fill="#222" stroke="#999" stroke-width="2"/>`;
+    const hx = geo.hexes[S.robber], rx = hx.x * SC + 24, ry = hx.y * SC + 16;
+    h += `<g filter="url(#sh)"><ellipse cx="${rx}" cy="${ry + 12}" rx="11" ry="4.5" fill="#15171a"/>
+          <path d="M ${rx - 9} ${ry + 12} Q ${rx - 6} ${ry - 4} ${rx} ${ry - 6} Q ${rx + 6} ${ry - 4} ${rx + 9} ${ry + 12} Z" fill="#2b2f35" stroke="#0a0b0d" stroke-width="1.5"/>
+          <circle cx="${rx}" cy="${ry - 11}" r="6.5" fill="#2b2f35" stroke="#0a0b0d" stroke-width="1.5"/></g>
+          <ellipse cx="${rx - 3}" cy="${ry - 3}" rx="2" ry="6" fill="rgba(255,255,255,.18)"/>`;
   }
 
   // 6. clickable highlights (only for the spots the server says are legal right now)
+  const robberMode = myTurn() && S.ph === PH.PLAY && S.sub === SUB.ROBBER;
   if (myTurn()) {
     const setup = S.ph === PH.SETUP;
     const showS = setup || mode === 'settle', showC = mode === 'city', showR = setup || mode === 'road' || S.freeRoads > 0;
-    if (showS) S.canSettle.forEach(v => { const [x, y] = P(v); h += `<circle class="spot" data-k="settle" data-id="${v}" cx="${x}" cy="${y}" r="12" fill="rgba(255,255,255,.45)" stroke="#ffd76a" stroke-width="3"/>`; });
-    if (showC) S.canCity.forEach(v => { const [x, y] = P(v); h += `<circle class="spot" data-k="city" data-id="${v}" cx="${x}" cy="${y}" r="15" fill="rgba(255,255,255,.45)" stroke="#ffd76a" stroke-width="3"/>`; });
-    if (showR) S.canRoad.forEach(e => { const a = P(geo.e[e][0]), b = P(geo.e[e][1]); h += `<line class="spot" data-k="road" data-id="${e}" x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#ffd76a" stroke-opacity=".75" stroke-width="12" stroke-linecap="round"/>`; });
+    if (showS) S.canSettle.forEach(v => { const [x, y] = P(v); h += `<circle class="spot" data-k="settle" data-id="${v}" cx="${x}" cy="${y}" r="12" fill="rgba(255,255,255,.5)" stroke="#ffd76a" stroke-width="3"/>`; });
+    if (showC) S.canCity.forEach(v => { const [x, y] = P(v); h += `<circle class="spot" data-k="city" data-id="${v}" cx="${x}" cy="${y}" r="16" fill="rgba(255,255,255,.5)" stroke="#ffd76a" stroke-width="3"/>`; });
+    if (showR) S.canRoad.forEach(e => { const a = P(geo.e[e][0]), b = P(geo.e[e][1]); h += `<line class="spot" data-k="road" data-id="${e}" x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#ffd76a" stroke-opacity=".8" stroke-width="12" stroke-linecap="round"/>`; });
     if (robberMode) geo.hexes.forEach((hx, i) => {
       if (i === S.robber) return;
-      h += `<polygon class="spot" data-k="robber" data-id="${i}" points="${hx.v.map(v => P(v).join(',')).join(' ')}" fill="rgba(255,255,255,.28)" stroke="#ffd76a" stroke-width="3"/>`;
+      h += `<polygon class="spot" data-k="robber" data-id="${i}" points="${poly(hx)}" fill="rgba(255,255,255,.3)" stroke="#ffd76a" stroke-width="3"/>`;
     });
   }
   svg.innerHTML = h;
@@ -314,9 +405,14 @@ function drawPanel() {
   const seat = seated() && S.hand;
   $('mine').classList.toggle('hidden', !seat);
   if (seat) {
-    $('hand').innerHTML = S.hand.map((n, i) => `<div class="rc ${n ? '' : 'zero'}" style="background:${RCOL[i]}" title="${RES[i]}"><span class="e">${EM[i]}</span><span class="n">${n}</span></div>`).join('');
+    // One card per resource type; the red badge is how many you hold, and 2+/3+ cards show a stacked edge
+    $('hand').innerHTML = S.hand.map((n, i) => `<div class="rc ${n ? '' : 'zero'} ${n > 2 ? 's3' : n > 1 ? 's2' : ''}" title="${RES[i]}">
+        <div class="art" style="background:radial-gradient(circle at 50% 40%,${TERRAIN_GRAD[i][0]},${TERRAIN_GRAD[i][1]})">${EM[i]}</div>
+        <div class="nm">${RES[i]}</div><span class="n">${n}</span></div>`).join('');
     $('vpLine').textContent = `Your points: ${S.myVp} ★`;
-    $('dice').innerHTML = S.dice[0] ? `<div class="die">${S.dice[0]}</div><div class="die">${S.dice[1]}</div>` : '';
+    // dice use the Unicode die faces (U+2680..2685)
+    const face = n => String.fromCharCode(0x267F + n);
+    $('dice').innerHTML = S.dice[0] ? `<div class="die">${face(S.dice[0])}</div><div class="die">${face(S.dice[1])}</div>` : '';
     drawDevCards();
   }
 
@@ -356,10 +452,16 @@ function drawPanel() {
 function drawDevCards() {
   let h = '';
   const canPlay = myTurn() && S.ph === PH.PLAY && !S.devPlayed && !S.freeRoads && (S.sub === SUB.MAIN || S.sub === SUB.ROLL);
+  const ICON = ['⚔️', '🏆', '🛣️', '🎁', '💰'];
+  const TEXT = ['Move the robber and steal a card', '1 victory point', 'Build 2 roads for free', 'Take any 2 resources', 'Take one resource from everyone'];
+  // One card face per development card; `cls` decides if it glows (playable), is greyed (not playable now) or marked NEW
+  const card = (k, n, cls, attr) => `<div class="dc ${cls}" ${attr} title="${TEXT[k]}"><span class="ic">${ICON[k]}</span><span class="tt">${DEV[k]}</span><span class="ds">${TEXT[k]}</span>${n > 1 ? `<span class="q">${n}</span>` : ''}</div>`;
   for (let k = 0; k < 5; k++) {
-    if (S.devs[k] && k === 1) h += `<button class="alt" disabled>${DEV[k]} ×${S.devs[k]}</button>`;      // victory points are never played
-    else if (S.devs[k]) h += `<button data-card="${k}" ${canPlay && (k === 0 || S.sub === SUB.MAIN) ? '' : 'disabled'}>${DEV[k]} ×${S.devs[k]}</button>`;
-    if (S.devNew[k]) h += `<button class="alt" disabled title="Bought this turn">${DEV[k]} ×${S.devNew[k]} (new)</button>`;
+    if (S.devs[k]) {
+      const ok = k !== 1 && canPlay && (k === 0 || S.sub === SUB.MAIN);   // victory points are never played
+      h += card(k, S.devs[k], ok ? 'play' : (k === 1 ? '' : 'off'), ok ? `data-card="${k}"` : '');
+    }
+    if (S.devNew[k]) h += card(k, S.devNew[k], 'off new', '');   // bought this turn: can't be played yet
   }
   $('devs').innerHTML = h;
   $('devs').querySelectorAll('[data-card]').forEach(b => b.onclick = () => {
