@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Catan: Seafarers</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%;background:#0e1014;color:#eee;font-family:Segoe UI,Arial,sans-serif;-webkit-user-select:none;user-select:none}
+  /* the game page sits on a dark wooden table (soft grain made of repeating stripes) */
+  body{background:radial-gradient(ellipse at 50% 30%,rgba(0,0,0,0) 0%,rgba(0,0,0,.55) 100%),
+    repeating-linear-gradient(90deg,#4b3220 0,#4b3220 46px,#452e1d 46px,#452e1d 92px,#4f3623 92px,#4f3623 140px);min-height:100vh}
+  button,input{font:inherit;border:0;border-radius:8px;padding:8px 14px}
+  button{background:#3a8f4a;color:#fff;cursor:pointer;font-weight:600}
+  button:hover:not(:disabled){background:#46a858}
+  button:disabled{opacity:.35;cursor:not-allowed}
+  button.alt{background:#4a525c} button.alt:hover:not(:disabled){background:#5d6772}
+  button.gold{background:#c98a14} button.gold:hover:not(:disabled){background:#e0a02a}
+  button.red{background:#b8443c} button.red:hover:not(:disabled){background:#d2564d}
+  button.sea{background:#2a79a8} button.sea:hover:not(:disabled){background:#3590c4}
+  button.on{outline:2px solid #ffd76a}
+  input{background:#1c222b;color:#fff;border:1px solid #3a4452;-webkit-user-select:text;user-select:text}
+  #hubLink{position:fixed;top:10px;left:10px;z-index:30;color:#9f9;text-decoration:none;font-size:14px;background:rgba(0,0,0,.5);padding:6px 10px;border-radius:6px}
+  .hidden{display:none!important}
+
+  /* ---- menu ---- */
+  #menu{max-width:640px;margin:0 auto;padding:70px 18px 40px;text-align:center}
+  #menu h1{font-size:clamp(34px,7vw,58px);margin:0;background:linear-gradient(90deg,#6fd0f0,#f0b46a);-webkit-background-clip:text;background-clip:text;color:transparent}
+  #menu p{color:#b9a98f}
+  #nameIn{width:min(280px,80%);text-align:center;font-size:18px}
+  .card{background:rgba(0,0,0,.35);border:1px solid #2d3a47;border-radius:14px;padding:14px 18px;margin:16px 0}
+  .card h3{margin:0 0 8px;color:#ffd76a}
+  .tbl{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#18202a;border:1px solid #2d3a47;border-radius:12px;padding:10px 16px;margin:8px 0;text-align:left}
+  .tbl b{color:#ffd76a} .tbl small{color:#8a919c;display:block}
+  .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;align-items:center;margin:6px 0}
+  .rules{font-size:12.5px;text-align:left;color:#c7b79c;line-height:1.5;margin:0;padding-left:18px}
+
+  /* ---- game layout: board on the left, control panel on the right ---- */
+  #game{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:12px;padding:44px 12px 12px;max-width:1350px;margin:0 auto}
+  /* wooden frame around the sea, like the box-lid frame of the real board */
+  #boardWrap{background:#1b5f8c;border-radius:14px;border:14px solid #7a4a22;border-image:none;padding:0;align-self:start;overflow:hidden;
+    box-shadow:inset 0 0 0 3px #4a2d12,inset 0 0 18px rgba(0,0,0,.6),0 10px 30px rgba(0,0,0,.6)}
+  #board{width:100%;height:auto;max-height:calc(100vh - 70px);display:block}
+  #panel{display:flex;flex-direction:column;gap:8px;min-width:0}
+  .box{background:rgba(30,18,8,.72);border:1px solid #8a5a2b;border-radius:12px;padding:8px 10px;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+  #status{font-weight:700;color:#ffd76a;min-height:22px}
+  .pl{display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:8px;border:2px solid transparent;font-size:14px}
+  .pl.turn{border-color:#ffd76a;background:rgba(255,215,106,.08)}
+  .pl .sw{width:14px;height:14px;border-radius:50%;flex:none;border:2px solid #000}
+  .pl .nm{font-weight:700;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pl .st{color:#aab3ae;font-size:12px;white-space:nowrap}
+  .pl .vp{color:#ffd76a;font-weight:700}
+  /* ---- resource cards: tall cream-bordered cards, one per resource, with a count badge ---- */
+  #hand{display:flex;gap:6px;justify-content:space-between}
+  .rc{flex:1;position:relative;aspect-ratio:2/3;border-radius:9px;background:#f8f1dc;border:2px solid #d6c9a0;padding:4px;
+      display:flex;flex-direction:column;box-shadow:0 2px 5px rgba(0,0,0,.5);transition:transform .15s}
+  .rc:hover{transform:translateY(-4px)}
+  .rc .art{flex:1;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:26px;border:1px solid rgba(0,0,0,.35);
+      box-shadow:inset 0 0 8px rgba(0,0,0,.35)}
+  .rc .nm{font-size:9px;font-weight:800;text-align:center;color:#3a2e14;margin-top:3px;letter-spacing:.3px;text-transform:uppercase}
+  .rc .n{position:absolute;top:-7px;right:-7px;min-width:22px;height:22px;border-radius:11px;background:#c8261f;color:#fff;font-size:13px;font-weight:800;
+      display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.6)}
+  /* extra copies peek out from behind the top card, like a small stack */
+  .rc.s2{box-shadow:2px 2px 0 #cdbf90,0 2px 5px rgba(0,0,0,.5)} .rc.s3{box-shadow:2px 2px 0 #cdbf90,4px 4px 0 #b9ab7c,0 2px 5px rgba(0,0,0,.5)}
+  .rc.zero{opacity:.3;filter:grayscale(.6)} .rc.zero .n{display:none}
+  #dice{display:flex;gap:6px;align-items:center}
+  .die{width:36px;height:36px;border-radius:8px;background:#fbf7ec;color:#222;display:flex;align-items:center;justify-content:center;font-size:30px;line-height:1;border:2px solid #aaa;box-shadow:0 2px 4px rgba(0,0,0,.5)}
+  /* ---- development cards: parchment cards; playable ones glow and can be clicked ---- */
+  #devs{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .dc{width:74px;aspect-ratio:2/3;border-radius:9px;background:linear-gradient(160deg,#f6e9c0,#d9c28a);border:2px solid #8a6a2b;padding:4px;color:#3a2810;
+      display:flex;flex-direction:column;align-items:center;text-align:center;box-shadow:0 2px 5px rgba(0,0,0,.5);position:relative;font-family:Georgia,serif}
+  .dc .ic{font-size:26px;margin-top:4px} .dc .tt{font-size:10px;font-weight:800;line-height:1.1;margin-top:2px}
+  .dc .ds{font-size:8px;line-height:1.1;margin-top:auto;opacity:.8}
+  .dc .q{position:absolute;top:-7px;right:-7px;min-width:20px;height:20px;border-radius:10px;background:#3a2810;color:#fff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid #f6e9c0}
+  .dc.play{cursor:pointer;border-color:#ffd76a;box-shadow:0 0 10px #ffd76a,0 2px 5px rgba(0,0,0,.5)} .dc.play:hover{transform:translateY(-4px)}
+  .dc.off{opacity:.5;filter:grayscale(.5)} .dc.new::after{content:"NEW";position:absolute;bottom:3px;font-size:8px;font-weight:800;color:#b8443c}
+  #log{font-size:12px;color:#aab3ae;max-height:110px;overflow-y:auto;-webkit-user-select:text;user-select:text}
+  #chatLog{max-height:90px;overflow-y:auto;font-size:13px;-webkit-user-select:text;user-select:text} #chatLog b{color:#ffd76a}
+  #chatIn{width:100%;font-size:13px;padding:6px 9px;margin-top:4px}
+  small.cost{opacity:.75;font-weight:400}
+
+  /* ---- overlays (bank trade, offers, discard, gold, game over) ---- */
+  .ov{position:fixed;inset:0;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;z-index:50;padding:14px}
+  .ovbox{background:#1a222b;border:2px solid #3a4a58;border-radius:16px;padding:18px 24px;max-width:min(480px,94vw);text-align:center}
+  .ovbox h2{margin:0 0 8px;color:#ffd76a} .ovbox p{color:#aab3ae;margin:6px 0 12px}
+  .rbtn{padding:8px 10px;margin:3px;font-size:20px;background:#2c3642;border:2px solid transparent}
+  .rbtn.sel{border-color:#ffd76a}
+  .cnt{display:flex;align-items:center;justify-content:center;gap:6px;margin:4px 0}
+  .cnt .lbl{width:92px;text-align:left} .cnt b{display:inline-block;min-width:24px}
+  .cnt button{padding:2px 10px}
+  #toast{position:fixed;left:50%;top:56px;transform:translateX(-50%);background:#b8443c;color:#fff;padding:9px 18px;border-radius:10px;z-index:80;font-size:14px;pointer-events:none;opacity:0;transition:opacity .25s}
+  #toast.on{opacity:1}
+  /* clickable spots on the SVG board pulse so they are easy to see */
+  .spot{cursor:pointer;animation:pulse 1.1s infinite alternate}
+  @keyframes pulse{from{opacity:.45}to{opacity:1}}
+  @media (max-width:900px){#game{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<a id="hubLink" href="/catan/">&larr; Catan editions</a>
+<div id="toast"></div>
+
+<div id="menu">
+  <h1>Catan: Seafarers</h1>
+  <p>Sail from your home island to new shores: build ships, settle new islands and dig for gold. First to 12 victory points wins.</p>
+  <input id="nameIn" maxlength="12" placeholder="Your name">
+  <div class="card">
+    <h3>Play against bots</h3>
+    <button class="gold" id="soloBtn">Start solo game (you + 3 bots)</button>
+  </div>
+  <div class="card">
+    <h3>Play with friends</h3>
+    <p style="margin:0 0 6px;font-size:13px">Join a table. Empty seats are filled by bots when someone presses Start.</p>
+    <div id="tables"></div>
+  </div>
+  <div class="card">
+    <h3>What's new at sea</h3>
+    <ul class="rules">
+      <li><b>Ships</b> (lumber + wool) sail on sea edges next to your roads, settlements or ships. You may move one open-ended ship per turn (not one built this turn).</li>
+      <li><b>Gold fields</b> pay one resource of your choice per settlement (two per city).</li>
+      <li><b>Pirate</b>: on a 7 or a Knight, move the robber on land <i>or</i> the pirate at sea. The pirate blocks ships next to it and steals from ship owners.</li>
+      <li><b>New islands</b>: your first settlement on each island away from home is worth +1 victory point.</li>
+      <li>Roads and ships both count for the Longest Route (5+), but they only link up at your own settlements.</li>
+    </ul>
+  </div>
+</div>
+
+<div id="game" class="hidden">
+  <div id="boardWrap"><svg id="board"></svg></div>
+  <div id="panel">
+    <div class="box"><div id="status"></div></div>
+    <div class="box" id="players"></div>
+    <div class="box" id="mine">
+      <div id="hand"></div>
+      <div class="row" style="justify-content:space-between;margin:8px 0 2px">
+        <div id="dice"></div>
+        <div id="vpLine" style="color:#ffd76a;font-weight:700"></div>
+      </div>
+      <div id="devs"></div>
+    </div>
+    <div class="box" id="actions">
+      <div class="row" style="margin:0">
+        <button id="rollBtn" class="gold">Roll dice</button>
+        <button id="roadBtn" class="alt">Road <small class="cost">🌲🧱</small></button>
+        <button id="shipBtn" class="sea">Ship <small class="cost">🌲🐑</small></button>
+        <button id="moveBtn" class="sea">Move ship</button>
+        <button id="settleBtn" class="alt">Settlement <small class="cost">🌲🧱🐑🌾</small></button>
+        <button id="cityBtn" class="alt">City <small class="cost">🌾🌾⛰️⛰️⛰️</small></button>
+        <button id="devBtn" class="alt">Dev card <small class="cost">🐑🌾⛰️</small></button>
+        <button id="bankBtn" class="alt">Bank trade</button>
+        <button id="tradeBtn" class="alt">Offer trade</button>
+        <button id="endBtn" class="red">End turn</button>
+      </div>
+    </div>
+    <div class="box" id="offerBox"></div>
+    <div class="box"><div id="log"></div></div>
+    <div class="box" id="chatBox"><div id="chatLog"></div><input id="chatIn" maxlength="120" placeholder="Chat - press Enter"></div>
+    <div class="row" style="margin:0"><button class="alt" id="leaveBtn">Leave game</button></div>
+  </div>
+</div>
+
+<div id="overlay" class="ov hidden"><div class="ovbox" id="obox"></div></div>
+
+<script>
+/* ===========================================================================
+   Catan: Seafarers client. The server is authoritative: it sends
+     - one "geo" message with the fixed board geometry (vertices / edges / hexes / harbours)
+     - a "st" snapshot after every change, containing everything this player may see
+   The client only draws that state and sends back small intent messages.
+   Resource indexes everywhere: 0 lumber, 1 brick, 2 wool, 3 grain, 4 ore.
+   Hex codes (S.hexRes): 0-4 resources, 5 gold field, 6 desert, 7 sea.
+   =========================================================================== */
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+const RES  = ['Lumber', 'Brick', 'Wool', 'Grain', 'Ore'];
+const EM   = ['🌲', '🧱', '🐑', '🌾', '⛰️'];
+const PCOL = ['#e0443e', '#3f86e0', '#f2f2f2', '#f09a2a'];             // player colours by seat
+const DEV  = ['Knight', 'Victory Point', 'Road Building', 'Year of Plenty', 'Monopoly'];
+const SC = 54;                                                        // pixels per board unit
+const GOLD = 5, DESERT = 6, SEA = 7;                                  // special hex codes
+
+// Enum values mirrored from the server (SeafarersTable.cs)
+const PH = {LOBBY: 0, SETUP: 1, PLAY: 2, OVER: 3};
+const SUB = {ROLL: 0, MAIN: 1, DISCARD: 2, ROBBER: 3, GOLD: 4};
+
+let ws = null, geo = null, S = null;
+let mode = null;            // armed build tool: 'road' | 'ship' | 'settle' | 'city' | 'move' | null
+let moveFrom = -1;          // while moving a ship: the ship (edge id) that was picked up
+let localOv = null;         // open local overlay: 'bank' | 'trade' | 'plenty' | 'monopoly' | null
+let bank = {give: -1, get: -1}, trade = {give: [0,0,0,0,0], get: [0,0,0,0,0]}, plenty = [], dsc = [0,0,0,0,0], gld = [0,0,0,0,0];
+
+const send = o => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2600); }
+
+// ---------------------------------------------------------------- menu / connection
+$('nameIn').value = localStorage.getItem('catanName') || '';
+$('soloBtn').onclick = () => connect('solo');
+
+// Table list for multiplayer, refreshed while we're in the menu
+async function loadTables() {
+  try {
+    const rows = await (await fetch('/api/catan-seafarers/tables')).json();
+    $('tables').innerHTML = rows.map(r => `
+      <div class="tbl"><div><b>Table ${r.id}</b> &middot; ${r.players}/4 players${r.spectators ? ' &middot; ' + r.spectators + ' watching' : ''}
+        <small>${esc(r.state)}${r.names.length ? ' &middot; ' + r.names.map(esc).join(', ') : ''}</small></div>
+        <button data-t="${r.id}">${r.state === 'Waiting for players' && r.players < 4 ? 'Join' : 'Watch'}</button></div>`).join('');
+    $('tables').querySelectorAll('button').forEach(b => b.onclick = () => connect('table', b.dataset.t));
+  } catch {}
+}
+loadTables(); setInterval(() => { if (!ws) loadTables(); }, 4000);
+
+function connect(kind, table) {
+  const name = $('nameIn').value.trim() || 'Player';
+  localStorage.setItem('catanName', name);
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/catan-seafarers?mode=' + kind + (table ? '&table=' + table : ''));
+  ws.onopen = () => send({t: 'join', name});
+  ws.onmessage = ev => {
+    const m = JSON.parse(ev.data);
+    if (m.t === 'geo') { geo = m; }
+    else if (m.t === 'st') {
+      S = m;
+      $('menu').classList.add('hidden'); $('game').classList.remove('hidden');
+      render();
+    } else if (m.t === 'err') toast(m.m);
+  };
+  ws.onclose = () => { ws = null; S = null; mode = null; moveFrom = -1; localOv = null; hideOv(); $('game').classList.add('hidden'); $('menu').classList.remove('hidden'); loadTables(); };
+}
+
+// ---------------------------------------------------------------- derived helpers
+const me = () => S.you;                         // my seat 0-3, or 4 = spectator
+const seated = () => S.you < 4;
+const myTurn = () => seated() && S.cur === S.you;
+const playing = () => S.ph === PH.PLAY || S.ph === PH.SETUP;
+const hasRes = cost => cost.every((c, i) => (S.hand[i] || 0) >= c);
+const total = a => a.reduce((x, y) => x + y, 0);
+const resChips = a => a.map((n, i) => n ? `${n}${EM[i]}` : '').join(' ');
+
+// ---------------------------------------------------------------- rendering: board (SVG)
+function render() {
+  if (!geo || !S) return;
+  drawBoard(); drawPanel(); drawOverlay();
+}
+
+// Little illustrations drawn on each land tile so the board looks like the printed one.
+// Positions come from a tiny seeded random generator, so a tile looks the same on every redraw.
+function terrainArt(res, cx, cy, i) {
+  let seed = (i + 3) * 7919;
+  const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  const R = SC * 0.78;
+  const spots = n => Array.from({length: n}, () => [cx + (rnd() - .5) * R * 1.7, cy + (rnd() - .5) * R * 1.5]).sort((a, b) => a[1] - b[1]);
+  let a = '';
+  if (res === 0) {            // forest: pine trees (back row first so front trees overlap them)
+    for (const [x, y] of spots(11)) { const s = 8 + rnd() * 4;
+      a += `<rect x="${x - 1.5}" y="${y + s * .5}" width="3" height="5" fill="#5a3a1a"/>
+            <polygon points="${x},${y - s * 1.7} ${x - s * .85},${y + s * .6} ${x + s * .85},${y + s * .6}" fill="#1f6130" stroke="#0f3a19" stroke-width="1"/>
+            <polygon points="${x},${y - s * 1.7} ${x - s * .3},${y - s * .5} ${x + s * .55},${y + s * .1} ${x + s * .85},${y + s * .6}" fill="#2f8a43" opacity=".55"/>`; }
+  } else if (res === 1) {     // hills: rows of bricks
+    for (let r = -4; r <= 4; r++) for (let c = -5; c <= 5; c++) {
+      const x = cx + c * 15 + (r % 2 ? 7 : 0), y = cy + r * 9;
+      a += `<rect x="${x - 7}" y="${y - 4}" width="14" height="8" rx="1.5" fill="${(r + c) % 3 ? '#c76a3a' : '#a9532b'}" stroke="#7a3a1c" stroke-width=".8" opacity=".85"/>`;
+    }
+  } else if (res === 2) {     // pasture: little sheep
+    for (const [x, y] of spots(5)) a += `<ellipse cx="${x}" cy="${y + 5}" rx="11" ry="7" fill="#fbfbf3" stroke="#999" stroke-width="1"/>
+        <circle cx="${x - 5}" cy="${y + 2}" r="4" fill="#fff"/><circle cx="${x + 3}" cy="${y + 1}" r="4.5" fill="#fff"/>
+        <circle cx="${x + 11}" cy="${y + 4}" r="3.6" fill="#2a2a2a"/>
+        <rect x="${x - 6}" y="${y + 10}" width="2" height="4" fill="#2a2a2a"/><rect x="${x + 3}" y="${y + 10}" width="2" height="4" fill="#2a2a2a"/>`;
+  } else if (res === 3) {     // fields: furrows with wheat ears
+    for (let r = -5; r <= 5; r++) a += `<line x1="${cx - 60}" y1="${cy + r * 10}" x2="${cx + 60}" y2="${cy + r * 10 - 12}" stroke="#c9a21f" stroke-width="3" opacity=".7"/>`;
+    for (const [x, y] of spots(12)) a += `<line x1="${x}" y1="${y + 8}" x2="${x}" y2="${y - 6}" stroke="#8a6a12" stroke-width="1.5"/>
+        <ellipse cx="${x - 3}" cy="${y - 2}" rx="2" ry="4" fill="#f5d44a" transform="rotate(-25 ${x - 3} ${y - 2})"/><ellipse cx="${x + 3}" cy="${y - 2}" rx="2" ry="4" fill="#f5d44a" transform="rotate(25 ${x + 3} ${y - 2})"/>
+        <ellipse cx="${x}" cy="${y - 7}" rx="2" ry="4.5" fill="#ffe36a"/>`;
+  } else if (res === 4) {     // mountains: grey peaks with snow caps
+    for (const [x, y, s] of [[cx - 22, cy + 14, 30], [cx + 22, cy + 16, 34], [cx, cy - 6, 40]])
+      a += `<polygon points="${x},${y - s} ${x - s * .8},${y + s * .4} ${x + s * .8},${y + s * .4}" fill="#8b949e" stroke="#4d555d" stroke-width="1.5"/>
+            <polygon points="${x},${y - s} ${x - s * .8},${y + s * .4} ${x},${y + s * .1}" fill="#6c757e" opacity=".6"/>
+            <polygon points="${x},${y - s} ${x - s * .25},${y - s * .6} ${x - s * .08},${y - s * .68} ${x + s * .1},${y - s * .55} ${x + s * .26},${y - s * .62}" fill="#fff"/>`;
+  } else if (res === GOLD) {  // gold field: rocky yellow ground, glittering gold-nugget piles and sparkles
+    for (let k = -4; k <= 4; k++) a += `<line x1="${cx - 70}" y1="${cy + k * 13 + 10}" x2="${cx + 70}" y2="${cy + k * 13 - 14}" stroke="#d69a10" stroke-width="2" opacity=".35"/>`;
+    const pile = (px, py, s) => {            // a heap of nuggets: base row, middle row, top nugget, each with a highlight
+      let g = `<ellipse cx="${px}" cy="${py + 6 * s}" rx="${15 * s}" ry="${5 * s}" fill="rgba(0,0,0,.28)"/>`;
+      for (const [dx, dy] of [[-9, 3], [-3, 4], [4, 4], [10, 3], [-6, -3], [1, -3], [7, -3], [-1, -9]])
+        g += `<circle cx="${px + dx * s}" cy="${py + dy * s}" r="${5.6 * s}" fill="#ffd21f" stroke="#a86d00" stroke-width="1.2"/>
+              <circle cx="${px + (dx - 1.6) * s}" cy="${py + (dy - 1.8) * s}" r="${1.9 * s}" fill="#fff6b0"/>`;
+      return g;
+    };
+    a += pile(cx - 26, cy + 22, 1.15) + pile(cx + 28, cy + 24, 0.95) + pile(cx - 2, cy - 24, 0.8);
+    for (const [x, y] of [[cx + 30, cy - 18], [cx - 38, cy - 8], [cx + 8, cy + 36]])   // 4-point sparkles
+      a += `<path d="M ${x} ${y - 7} L ${x + 2} ${y - 2} L ${x + 7} ${y} L ${x + 2} ${y + 2} L ${x} ${y + 7} L ${x - 2} ${y + 2} L ${x - 7} ${y} L ${x - 2} ${y - 2} Z" fill="#fffbe0" stroke="#e0b020" stroke-width=".8"/>`;
+  } else {                    // desert: dunes and a cactus
+    a += `<path d="M ${cx - 60} ${cy + 25} Q ${cx - 30} ${cy + 5} ${cx} ${cy + 25} T ${cx + 60} ${cy + 25}" fill="none" stroke="#b79d58" stroke-width="2.5"/>
+          <path d="M ${cx - 60} ${cy - 20} Q ${cx - 30} ${cy - 38} ${cx} ${cy - 20} T ${cx + 60} ${cy - 20}" fill="none" stroke="#b79d58" stroke-width="2.5"/>
+          <rect x="${cx + 18}" y="${cy + 20}" width="6" height="20" rx="3" fill="#3e8a4a"/><rect x="${cx + 10}" y="${cy + 26}" width="4" height="10" rx="2" fill="#3e8a4a"/><rect x="${cx + 28}" y="${cy + 24}" width="4" height="10" rx="2" fill="#3e8a4a"/>`;
+  }
+  return a;
+}
+
+// gradient colours per hex code: 0-4 resources, 5 gold field, 6 desert
+const TERRAIN_GRAD = [['#58a95a', '#2f7d3a'], ['#e49a63', '#b5532f'], ['#c6ec8a', '#8fc455'], ['#f7e27a', '#d9b92e'], ['#c4cbd2', '#808a94'], ['#ffd24a', '#d9860a'], ['#f1e2ae', '#cdb676']];
+
+// A little boat in player colour for the edge between points a and b.
+// The hull lies along the edge (rotated); the mast and sail stay upright so it reads as a ship at any angle.
+function boat(a, b, col) {
+  const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+  let ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
+  if (ang > 90) ang -= 180; if (ang <= -90) ang += 180;           // keep the boat from being drawn upside down
+  return `<g filter="url(#sh)">
+      <g transform="translate(${mx} ${my}) rotate(${ang})">
+        <path d="M -17 -1 Q -11 -8 3 -7 Q 14 -5 21 0 Q 14 5 3 7 Q -11 8 -17 -1 Z" fill="${col}" stroke="#1a1208" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M -12 -1 Q -7 -4.5 3 -4 Q 11 -3 15 0 Q 11 3 3 4 Q -7 4.5 -12 -1 Z" fill="rgba(255,255,255,.28)"/>
+      </g>
+      <rect x="${mx - 1}" y="${my - 17}" width="2" height="16" fill="#3b2410"/>
+      <polygon points="${mx + 1.5},${my - 16} ${mx + 1.5},${my - 3} ${mx + 12},${my - 4}" fill="#fbf7ec" stroke="#555" stroke-width="1"/>
+      <polygon points="${mx - 1.5},${my - 14} ${mx - 1.5},${my - 3} ${mx - 8},${my - 4}" fill="${col}" stroke="#1a1208" stroke-width="1"/>
+    </g>`;
+}
+
+function drawBoard() {
+  // Fit the viewBox around every hex corner
+  const xs = geo.v.map(p => p[0]), ys = geo.v.map(p => p[1]);
+  const pad = 0.15, x0 = Math.min(...xs) - pad, x1 = Math.max(...xs) + pad, y0 = Math.min(...ys) - pad, y1 = Math.max(...ys) + pad;
+  const svg = $('board');
+  svg.setAttribute('viewBox', `${x0 * SC} ${y0 * SC} ${(x1 - x0) * SC} ${(y1 - y0) * SC}`);
+  const P = i => [geo.v[i][0] * SC, geo.v[i][1] * SC];
+  const poly = hx => hx.v.map(v => P(v).join(',')).join(' ');
+  const isLand = i => S.hexRes[i] !== SEA;
+
+  // ---- shared definitions: ocean, terrain gradients, drop shadow, per-hex clip paths (land only) ----
+  let h = `<defs>
+    <linearGradient id="ocean" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f8cc0"/><stop offset="1" stop-color="#1a5a86"/></linearGradient>
+    <pattern id="waves" width="46" height="22" patternUnits="userSpaceOnUse"><path d="M0 11 Q11.5 0 23 11 T46 11" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="2"/></pattern>
+    <!-- userSpaceOnUse: with the default bounding-box region a perfectly vertical/horizontal line (zero width/height) would be clipped away and vanish -->
+    <filter id="sh" filterUnits="userSpaceOnUse" x="-3000" y="-3000" width="6000" height="6000"><feDropShadow dx="1.5" dy="2.5" stdDeviation="1.8" flood-opacity=".55"/></filter>
+    ${TERRAIN_GRAD.map((g, k) => `<radialGradient id="tg${k}" cx=".5" cy=".45" r=".7"><stop offset="0" stop-color="${g[0]}"/><stop offset="1" stop-color="${g[1]}"/></radialGradient>`).join('')}
+    ${geo.hexes.map((hx, i) => isLand(i) ? `<clipPath id="hc${i}"><polygon points="${poly(hx)}"/></clipPath>` : '').join('')}
+  </defs>
+  <rect x="${x0 * SC}" y="${y0 * SC}" width="${(x1 - x0) * SC}" height="${(y1 - y0) * SC}" fill="url(#ocean)"/>
+  <rect x="${x0 * SC}" y="${y0 * SC}" width="${(x1 - x0) * SC}" height="${(y1 - y0) * SC}" fill="url(#waves)"/>`;
+
+  // 0. sea hexes: faint outlines so players can see the grid their ships sail on; shallow water next to land is lighter
+  geo.hexes.forEach((hx, i) => {
+    if (isLand(i)) return;
+    h += `<polygon points="${poly(hx)}" fill="${S.hexRes[i] === SEA ? 'rgba(120,200,240,.05)' : 'none'}" stroke="rgba(255,255,255,.13)" stroke-width="1.4" stroke-linejoin="round"/>`;
+  });
+
+  // 1. islands: a sandy beach ring under the tiles, then each tile with its terrain art and number token
+  geo.hexes.forEach((hx, i) => { if (isLand(i)) h += `<polygon points="${poly(hx)}" fill="#e9d9a6" stroke="#e9d9a6" stroke-width="16" stroke-linejoin="round"/>`; });
+  geo.hexes.forEach((hx, i) => {
+    if (!isLand(i)) return;
+    const res = S.hexRes[i], cx = hx.x * SC, cy = hx.y * SC;
+    h += `<polygon points="${poly(hx)}" fill="url(#tg${res})" stroke="#3b3320" stroke-width="2.5" stroke-linejoin="round"/>
+          <g clip-path="url(#hc${i})">${terrainArt(res, cx, cy, i)}</g>
+          <polygon points="${poly(hx)}" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="1.5" stroke-linejoin="round"/>`;
+    const n = S.hexNum[i];
+    if (n) {   // cardboard number token with probability dots (6 and 8 in red, like the real game)
+      const hot = n === 6 || n === 8, pips = 6 - Math.abs(7 - n);
+      h += `<g filter="url(#sh)"><circle cx="${cx}" cy="${cy}" r="16.5" fill="#f4e7bd" stroke="#a88f50" stroke-width="2"/>
+            <circle cx="${cx}" cy="${cy}" r="13.5" fill="none" stroke="#cdb67a" stroke-width=".8"/></g>
+            <text x="${cx}" y="${cy + 4}" font-size="${hot ? 17 : 15}" font-weight="800" font-family="Georgia,serif" text-anchor="middle" fill="${hot ? '#c8261f' : '#2a2418'}">${n}</text>
+            <text x="${cx}" y="${cy + 12}" font-size="7" text-anchor="middle" fill="${hot ? '#c8261f' : '#5a4a28'}">${'•'.repeat(pips)}</text>`;
+    }
+  });
+
+  // 2. harbours: a little ship out at sea (in the direction the server gave), tied to the coast by two wooden piers
+  geo.ports.forEach((pt, i) => {
+    const a = P(pt.v[0]), b = P(pt.v[1]), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+    const lx = mx + pt.d[0] * 40, ly = my + pt.d[1] * 40, t = S.portType[i];
+    h += `<line x1="${a[0]}" y1="${a[1]}" x2="${lx}" y2="${ly}" stroke="#6b4423" stroke-width="4" stroke-linecap="round"/>
+          <line x1="${b[0]}" y1="${b[1]}" x2="${lx}" y2="${ly}" stroke="#6b4423" stroke-width="4" stroke-linecap="round"/>
+          <g filter="url(#sh)"><path d="M ${lx - 17} ${ly + 3} L ${lx + 17} ${ly + 3} L ${lx + 11} ${ly + 12} L ${lx - 11} ${ly + 12} Z" fill="#8a5a2b" stroke="#4a2d12" stroke-width="1.5"/>
+          <polygon points="${lx},${ly - 17} ${lx},${ly + 2} ${lx + 13},${ly + 2}" fill="#fbf7ec" stroke="#888" stroke-width="1"/>
+          <rect x="${lx - 1}" y="${ly - 17}" width="2" height="20" fill="#4a2d12"/></g>
+          <rect x="${lx - 19}" y="${ly + 13}" width="38" height="14" rx="7" fill="#f3e6c4" stroke="#7a6a40" stroke-width="1.5"/>
+          <text x="${lx}" y="${ly + 24}" font-size="10" font-weight="700" text-anchor="middle" fill="#222">${t === 5 ? '3:1' : '2:1 ' + EM[t]}</text>`;
+  });
+
+  // 3. roads (wooden bars) and ships (boats), drawn on their edges
+  S.eOwner.forEach((o, e) => {
+    if (o < 0) return;
+    let [ax, ay] = P(geo.e[e][0]), [bx, by] = P(geo.e[e][1]);
+    if (S.eShip[e]) { h += boat([ax, ay], [bx, by], PCOL[o]); return; }
+    const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy), ux = dx / L * 7, uy = dy / L * 7;
+    ax += ux; ay += uy; bx -= ux; by -= uy;
+    h += `<g filter="url(#sh)"><line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="#1a1208" stroke-width="12" stroke-linecap="butt"/>
+          <line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="${PCOL[o]}" stroke-width="8.5" stroke-linecap="butt"/></g>
+          <line x1="${ax}" y1="${ay - 2}" x2="${bx}" y2="${by - 2}" stroke="rgba(255,255,255,.4)" stroke-width="2"/>`;
+  });
+
+  // 4. buildings: settlement = house with a darker roof, city = taller building with a tower
+  S.vOwner.forEach((o, v) => {
+    if (o < 0) return;
+    const [x, y] = P(v), c = PCOL[o];
+    if (S.vLvl[v] === 1) h += `<g filter="url(#sh)"><rect x="${x - 9}" y="${y - 4}" width="18" height="13" fill="${c}" stroke="#1a1208" stroke-width="2"/>
+        <polygon points="${x - 12},${y - 3} ${x},${y - 15} ${x + 12},${y - 3}" fill="${c}" stroke="#1a1208" stroke-width="2" stroke-linejoin="round"/></g>
+        <polygon points="${x - 12},${y - 3} ${x},${y - 15} ${x + 12},${y - 3}" fill="rgba(0,0,0,.28)"/><rect x="${x - 2}" y="${y + 2}" width="4" height="7" fill="rgba(0,0,0,.35)"/>`;
+    else h += `<g filter="url(#sh)"><rect x="${x - 15}" y="${y - 2}" width="30" height="12" fill="${c}" stroke="#1a1208" stroke-width="2"/>
+        <rect x="${x - 15}" y="${y - 12}" width="14" height="10" fill="${c}" stroke="#1a1208" stroke-width="2"/>
+        <polygon points="${x - 17},${y - 11} ${x - 8},${y - 21} ${x + 1},${y - 11}" fill="${c}" stroke="#1a1208" stroke-width="2" stroke-linejoin="round"/></g>
+        <polygon points="${x - 17},${y - 11} ${x - 8},${y - 21} ${x + 1},${y - 11}" fill="rgba(0,0,0,.28)"/><rect x="${x + 4}" y="${y + 3}" width="5" height="7" fill="rgba(0,0,0,.35)"/>`;
+  });
+
+  // 5. the robber: a dark pawn standing on its land hex
+  if (S.robber >= 0) {
+    const hx = geo.hexes[S.robber], rx = hx.x * SC + 24, ry = hx.y * SC + 16;
+    h += `<g filter="url(#sh)"><ellipse cx="${rx}" cy="${ry + 12}" rx="11" ry="4.5" fill="#15171a"/>
+          <path d="M ${rx - 9} ${ry + 12} Q ${rx - 6} ${ry - 4} ${rx} ${ry - 6} Q ${rx + 6} ${ry - 4} ${rx + 9} ${ry + 12} Z" fill="#2b2f35" stroke="#0a0b0d" stroke-width="1.5"/>
+          <circle cx="${rx}" cy="${ry - 11}" r="6.5" fill="#2b2f35" stroke="#0a0b0d" stroke-width="1.5"/></g>
+          <ellipse cx="${rx - 3}" cy="${ry - 3}" rx="2" ry="6" fill="rgba(255,255,255,.18)"/>`;
+  }
+  // ...and the pirate: a black galleon with black sails and a skull flag, anchored in its sea hex
+  if (S.pirate >= 0) {
+    const hx = geo.hexes[S.pirate], px = hx.x * SC, py = hx.y * SC;
+    h += `<g filter="url(#sh)">
+          <path d="M ${px - 22} ${py + 2} L ${px + 22} ${py + 2} L ${px + 14} ${py + 15} L ${px - 14} ${py + 15} Z" fill="#26211c" stroke="#000" stroke-width="2" stroke-linejoin="round"/>
+          <rect x="${px - 1.5}" y="${py - 28}" width="3" height="31" fill="#120d08"/>
+          <path d="M ${px + 2} ${py - 26} Q ${px + 22} ${py - 14} ${px + 2} ${py - 2} Z" fill="#17191d" stroke="#000" stroke-width="1.5"/>
+          <path d="M ${px - 2} ${py - 22} Q ${px - 17} ${py - 12} ${px - 2} ${py - 2} Z" fill="#202328" stroke="#000" stroke-width="1.5"/>
+          <polygon points="${px},${py - 28} ${px + 11},${py - 25} ${px},${py - 21}" fill="#c8261f" stroke="#000" stroke-width="1"/></g>
+          <circle cx="${px + 9}" cy="${py - 13}" r="3.2" fill="#e8e8e8"/><rect x="${px + 7.5}" y="${py - 11}" width="3" height="2.5" fill="#e8e8e8"/>
+          <circle cx="${px + 8}" cy="${py - 13.5}" r=".7" fill="#000"/><circle cx="${px + 10.2}" cy="${py - 13.5}" r=".7" fill="#000"/>`;
+  }
+
+  // 6. clickable highlights (only for the spots the server says are legal right now)
+  const robberMode = myTurn() && S.ph === PH.PLAY && S.sub === SUB.ROBBER;
+  if (myTurn()) {
+    const setup = S.ph === PH.SETUP, free = S.freeRoads > 0;
+    const showS = setup || mode === 'settle', showC = mode === 'city';
+    const showR = setup || mode === 'road' || free, showSh = mode === 'ship' || free;
+    if (showS) S.canSettle.forEach(v => { const [x, y] = P(v); h += `<circle class="spot" data-k="settle" data-id="${v}" cx="${x}" cy="${y}" r="12" fill="rgba(255,255,255,.5)" stroke="#ffd76a" stroke-width="3"/>`; });
+    if (showC) S.canCity.forEach(v => { const [x, y] = P(v); h += `<circle class="spot" data-k="city" data-id="${v}" cx="${x}" cy="${y}" r="16" fill="rgba(255,255,255,.5)" stroke="#ffd76a" stroke-width="3"/>`; });
+    if (showR) S.canRoad.forEach(e => { const a = P(geo.e[e][0]), b = P(geo.e[e][1]); h += `<line class="spot" data-k="road" data-id="${e}" x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#ffd76a" stroke-opacity=".8" stroke-width="12" stroke-linecap="round"/>`; });
+    if (showSh) S.canShip.forEach(e => { const a = P(geo.e[e][0]), b = P(geo.e[e][1]); h += `<line class="spot" data-k="ship" data-id="${e}" x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#7fe3ff" stroke-opacity=".85" stroke-width="10" stroke-dasharray="9 6" stroke-linecap="round"/>`; });
+    if (mode === 'move' && S.ph === PH.PLAY && S.sub === SUB.MAIN) {
+      // step 1: pick one of the movable ships (ring around it); step 2: pick a destination edge
+      const sel = S.moves.find(m => m.f === moveFrom);
+      if (!sel) S.moves.forEach(m => { const a = P(geo.e[m.f][0]), b = P(geo.e[m.f][1]); h += `<circle class="spot" data-k="msel" data-id="${m.f}" cx="${(a[0] + b[0]) / 2}" cy="${(a[1] + b[1]) / 2}" r="19" fill="rgba(255,255,255,.35)" stroke="#ffd76a" stroke-width="3"/>`; });
+      else {
+        const a = P(geo.e[sel.f][0]), b = P(geo.e[sel.f][1]);
+        h += `<circle class="spot" data-k="mdesel" data-id="${sel.f}" cx="${(a[0] + b[0]) / 2}" cy="${(a[1] + b[1]) / 2}" r="19" fill="rgba(255,140,0,.4)" stroke="#ff9a1a" stroke-width="3"/>`;
+        sel.to.forEach(e => { const c = P(geo.e[e][0]), d = P(geo.e[e][1]); h += `<line class="spot" data-k="mto" data-id="${e}" x1="${c[0]}" y1="${c[1]}" x2="${d[0]}" y2="${d[1]}" stroke="#7fe3ff" stroke-opacity=".85" stroke-width="10" stroke-dasharray="9 6" stroke-linecap="round"/>`; });
+      }
+    }
+    if (robberMode) S.canHex.forEach(i => {
+      const hx = geo.hexes[i], sea = !isLand(i);
+      h += `<polygon class="spot" data-k="robber" data-id="${i}" points="${poly(hx)}" fill="${sea ? 'rgba(20,20,40,.35)' : 'rgba(255,255,255,.3)'}" stroke="${sea ? '#ff9a9a' : '#ffd76a'}" stroke-width="3"/>`;
+    });
+  }
+  svg.innerHTML = h;
+  // One click handler per highlighted spot; the data attributes say what was clicked
+  svg.querySelectorAll('.spot').forEach(el => el.onclick = () => {
+    const k = el.dataset.k, id = +el.dataset.id;
+    if (k === 'robber') send({t: 'robber', h: id});
+    else if (k === 'msel') { moveFrom = id; drawBoard(); }
+    else if (k === 'mdesel') { moveFrom = -1; drawBoard(); }
+    else if (k === 'mto') { send({t: 'move', from: moveFrom, to: id}); mode = null; moveFrom = -1; }
+    else {
+      send({t: k, [k === 'road' || k === 'ship' ? 'e' : 'v']: id});
+      if (S.freeRoads <= 1 || (k !== 'road' && k !== 'ship')) mode = null;   // keep the tool armed only while free pieces remain
+    }
+  });
+}
+
+// ---------------------------------------------------------------- rendering: side panel
+function statusText() {
+  if (S.ph === PH.LOBBY) return 'Waiting for players…';
+  if (S.ph === PH.OVER) return S.winner >= 0 ? `${S.players[S.winner].name} wins!` : 'Game over';
+  const who = S.players[S.cur].name, mine = myTurn();
+  if (S.ph === PH.SETUP) return mine ? (S.needRoad ? 'Place a road next to your new settlement' : 'Place a settlement on the home island') : `${who} is setting up…`;
+  switch (S.sub) {
+    case SUB.ROLL: return mine ? 'Your turn - roll the dice' : `${who} is rolling…`;
+    case SUB.DISCARD: return S.discardNeed ? `Discard ${S.discardNeed} cards` : 'Waiting for players to discard…';
+    case SUB.GOLD: return S.goldNeed ? `Gold! Choose ${S.goldNeed} resource${S.goldNeed > 1 ? 's' : ''}` : 'Waiting for players to pick gold…';
+    case SUB.ROBBER: return mine ? 'Move the robber (land) or the pirate (sea) - click a hex' : `${who} is moving the robber or pirate…`;
+    default: return mine ? (S.freeRoads ? `Place a free road or ship (${S.freeRoads} left)` : mode === 'move' ? (moveFrom >= 0 ? 'Click where the ship should go' : 'Click the ship you want to move') : 'Your turn') : `${who}'s turn`;
+  }
+}
+
+function drawPanel() {
+  $('status').textContent = statusText();
+
+  // player list: colour, name, public victory points, cards, knights, ships, route length, new islands
+  $('players').innerHTML = S.players.map((p, i) => !p.on ? `<div class="pl"><span class="sw" style="background:#333"></span><span class="nm" style="color:#667">empty seat</span></div>` : `
+    <div class="pl ${playing() && S.cur === i ? 'turn' : ''}">
+      <span class="sw" style="background:${PCOL[i]}"></span>
+      <span class="nm">${p.bot ? '🤖 ' : ''}${esc(p.name)}${i === S.you ? ' (you)' : ''}</span>
+      <span class="st" title="cards / dev cards / knights / ships / longest route / new islands">🃏${p.cards} 📜${p.dev} ⚔${p.knights} ⛵${p.ships} 🛣${p.route}${p.bonus ? ' 🏝' + p.bonus : ''}${p.longest ? ' 🏆route' : ''}${p.army ? ' 🏆army' : ''}</span>
+      <span class="vp">${p.vp}★</span></div>`).join('');
+
+  // my hand, dice, development cards
+  const seat = seated() && S.hand;
+  $('mine').classList.toggle('hidden', !seat);
+  if (seat) {
+    // One card per resource type; the red badge is how many you hold, and 2+/3+ cards show a stacked edge
+    $('hand').innerHTML = S.hand.map((n, i) => `<div class="rc ${n ? '' : 'zero'} ${n > 2 ? 's3' : n > 1 ? 's2' : ''}" title="${RES[i]}">
+        <div class="art" style="background:radial-gradient(circle at 50% 40%,${TERRAIN_GRAD[i][0]},${TERRAIN_GRAD[i][1]})">${EM[i]}</div>
+        <div class="nm">${RES[i]}</div><span class="n">${n}</span></div>`).join('');
+    $('vpLine').textContent = `Your points: ${S.myVp} ★ (of 12)`;
+    // dice use the Unicode die faces (U+2680..2685)
+    const face = n => String.fromCharCode(0x267F + n);
+    $('dice').innerHTML = S.dice[0] ? `<div class="die">${face(S.dice[0])}</div><div class="die">${face(S.dice[1])}</div>` : '';
+    drawDevCards();
+  }
+
+  // action buttons
+  const main = myTurn() && S.ph === PH.PLAY && S.sub === SUB.MAIN && !S.freeRoads;
+  $('actions').classList.toggle('hidden', !seated() || S.ph !== PH.PLAY);
+  $('rollBtn').disabled = !(myTurn() && S.ph === PH.PLAY && S.sub === SUB.ROLL);
+  $('roadBtn').disabled = !(main && S.canRoad.length);
+  $('shipBtn').disabled = !(main && S.canShip.length);
+  $('moveBtn').disabled = !(main && S.moves.length && !S.shipMoved);
+  $('settleBtn').disabled = !(main && S.canSettle.length);
+  $('cityBtn').disabled = !(main && S.canCity.length);
+  $('devBtn').disabled = !(main && hasRes([0, 0, 1, 1, 1]) && S.deck > 0);
+  $('bankBtn').disabled = !main;
+  $('tradeBtn').disabled = !main;
+  $('endBtn').disabled = !main;
+  for (const [k, b] of [['road', 'roadBtn'], ['ship', 'shipBtn'], ['move', 'moveBtn'], ['settle', 'settleBtn'], ['city', 'cityBtn']]) $(b).classList.toggle('on', mode === k);
+
+  // active trade offer
+  const ob = $('offerBox');
+  ob.classList.toggle('hidden', !S.offer);
+  if (S.offer) {
+    const o = S.offer, from = S.players[o.from].name, mineOffer = o.from === S.you;
+    ob.innerHTML = `<b>${esc(from)}</b> offers ${resChips(o.give)} for ${resChips(o.get)}
+      <div class="row">${mineOffer ? '<button class="alt" id="cancelOffer">Cancel offer</button>'
+        : seated() ? `<button id="acceptOffer" ${hasRes(o.get) ? '' : 'disabled'}>Accept</button>` : ''}</div>`;
+    if ($('cancelOffer')) $('cancelOffer').onclick = () => send({t: 'cancel'});
+    if ($('acceptOffer')) $('acceptOffer').onclick = () => send({t: 'accept'});
+  }
+
+  // log and chat
+  const lg = $('log'), atEnd = lg.scrollHeight - lg.scrollTop - lg.clientHeight < 30;
+  lg.innerHTML = S.log.map(esc).join('<br>'); if (atEnd) lg.scrollTop = lg.scrollHeight;
+  $('chatBox').classList.toggle('hidden', !S.chat);
+  if (S.chat) { const el = $('chatLog'); el.innerHTML = S.chat.map(c => `<div><b>${esc(c.n)}:</b> ${esc(c.m)}</div>`).join(''); el.scrollTop = el.scrollHeight; }
+}
+
+// Development cards: playable ones are buttons; ones bought this turn are shown greyed out
+function drawDevCards() {
+  let h = '';
+  const canPlay = myTurn() && S.ph === PH.PLAY && !S.devPlayed && !S.freeRoads && (S.sub === SUB.MAIN || S.sub === SUB.ROLL);
+  const ICON = ['⚔️', '🏆', '🛣️', '🎁', '💰'];
+  const TEXT = ['Move the robber or pirate and steal a card', '1 victory point', 'Build 2 roads / ships for free', 'Take any 2 resources', 'Take one resource from everyone'];
+  // One card face per development card; `cls` decides if it glows (playable), is greyed (not playable now) or marked NEW
+  const card = (k, n, cls, attr) => `<div class="dc ${cls}" ${attr} title="${TEXT[k]}"><span class="ic">${ICON[k]}</span><span class="tt">${DEV[k]}</span><span class="ds">${TEXT[k]}</span>${n > 1 ? `<span class="q">${n}</span>` : ''}</div>`;
+  for (let k = 0; k < 5; k++) {
+    if (S.devs[k]) {
+      const ok = k !== 1 && canPlay && (k === 0 || S.sub === SUB.MAIN);   // victory points are never played
+      h += card(k, S.devs[k], ok ? 'play' : (k === 1 ? '' : 'off'), ok ? `data-card="${k}"` : '');
+    }
+    if (S.devNew[k]) h += card(k, S.devNew[k], 'off new', '');   // bought this turn: can't be played yet
+  }
+  $('devs').innerHTML = h;
+  $('devs').querySelectorAll('[data-card]').forEach(b => b.onclick = () => {
+    const k = +b.dataset.card;
+    if (k === 3) { plenty = []; localOv = 'plenty'; drawOverlay(); }
+    else if (k === 4) { localOv = 'monopoly'; drawOverlay(); }
+    else send({t: 'play', card: k});
+  });
+}
+
+// ---------------------------------------------------------------- overlays
+function showOv(html) { $('obox').innerHTML = html; $('overlay').classList.remove('hidden'); }
+function hideOv() { $('overlay').classList.add('hidden'); }
+const resBtns = (sel, attr) => RES.map((r, i) => `<button class="rbtn ${sel === i ? 'sel' : ''}" ${attr}="${i}" title="${r}">${EM[i]}</button>`).join('');
+
+// Counter row used by the discard, gold and trade dialogs: [-] n [+] per resource
+function counterRow(label, i, val, name) {
+  return `<div class="cnt"><span class="lbl">${EM[i]} ${RES[i]}</span><button class="alt" data-${name}="-1" data-i="${i}">−</button><b>${val}</b><button class="alt" data-${name}="1" data-i="${i}">+</button></div>`;
+}
+
+// Priority: forced server overlays (lobby, game over, discard, gold) beat the local dialogs
+function drawOverlay() {
+  if (S.ph === PH.LOBBY) {
+    showOv(`<h2>Waiting room</h2><p>${S.players.filter(p => p.on).length}/4 seated. Empty seats are filled by bots when you start.</p>
+      <div class="row">${seated() ? '<button class="gold" id="startBtn">Start game</button>' : '<button id="sitBtn">Take a seat</button>'}<button class="alt" id="lv">Leave</button></div>`);
+    if ($('startBtn')) $('startBtn').onclick = () => send({t: 'start'});
+    if ($('sitBtn')) $('sitBtn').onclick = () => send({t: 'sit'});
+    $('lv').onclick = () => ws && ws.close();
+    return;
+  }
+  if (S.ph === PH.OVER) {
+    const won = S.winner === S.you;
+    showOv(`<h2>${won ? 'You win! 🏆' : esc(S.players[S.winner].name) + ' wins'}</h2><p>Final score: ${S.players[S.winner].vp}${won ? S.myVp - S.players[S.winner].vp ? ' (+hidden cards)' : '' : ' + hidden cards'} ★</p>
+      <div class="row">${seated() ? '<button class="gold" id="again">Play again</button>' : ''}<button class="alt" id="lv">Leave</button></div>`);
+    if ($('again')) $('again').onclick = () => send({t: 'again'});
+    $('lv').onclick = () => ws && ws.close();
+    return;
+  }
+  if (S.discardNeed > 0) {
+    // keep the picks valid if the hand changed since the last render
+    dsc = dsc.map((n, i) => Math.min(n, S.hand[i]));
+    const picked = total(dsc);
+    showOv(`<h2>Too many cards!</h2><p>A 7 was rolled. Discard ${S.discardNeed} cards (${picked} chosen).</p>
+      ${S.hand.map((n, i) => n ? counterRow('', i, dsc[i], 'd') : '').join('')}
+      <div class="row"><button id="dok" ${picked === S.discardNeed ? '' : 'disabled'}>Discard</button></div>`);
+    $('obox').querySelectorAll('[data-d]').forEach(b => b.onclick = () => {
+      const i = +b.dataset.i, v = dsc[i] + +b.dataset.d;
+      if (v >= 0 && v <= S.hand[i] && total(dsc) + +b.dataset.d <= S.discardNeed) dsc[i] = v;
+      drawOverlay();
+    });
+    $('dok').onclick = () => { send({t: 'discard', cards: dsc}); dsc = [0,0,0,0,0]; };
+    return;
+  }
+  dsc = [0,0,0,0,0];
+  if (S.goldNeed > 0) {
+    // Gold field paid out: choose any resources, as many as the server says
+    const picked = total(gld);
+    showOv(`<h2>🪙 Gold!</h2><p>Your gold field pays any resource you like. Choose ${S.goldNeed} (${picked} chosen).</p>
+      ${[0, 1, 2, 3, 4].map(i => counterRow('', i, gld[i], 'g')).join('')}
+      <div class="row"><button class="gold" id="gok" ${picked === S.goldNeed ? '' : 'disabled'}>Take resources</button></div>`);
+    $('obox').querySelectorAll('[data-g]').forEach(b => b.onclick = () => {
+      const i = +b.dataset.i, d = +b.dataset.g, v = gld[i] + d;
+      if (v >= 0 && total(gld) + d <= S.goldNeed) gld[i] = v;
+      drawOverlay();
+    });
+    $('gok').onclick = () => { send({t: 'gold', cards: gld}); gld = [0,0,0,0,0]; };
+    return;
+  }
+  gld = [0,0,0,0,0];
+
+  if (localOv === 'bank') {
+    const rate = bank.give >= 0 ? S.rates[bank.give] : null;
+    showOv(`<h2>Bank trade</h2><p>Give <b>${rate ?? '4 / 3 / 2'}</b> of one resource for 1 of another.</p>
+      <div>Give:</div><div>${resBtns(bank.give, 'data-g2')}</div><div>Get:</div><div>${resBtns(bank.get, 'data-r')}</div>
+      <div class="row"><button id="bok" ${rate && bank.get >= 0 && bank.get !== bank.give && S.hand[bank.give] >= rate ? '' : 'disabled'}>Trade</button><button class="alt" id="bcancel">Close</button></div>`);
+    $('obox').querySelectorAll('[data-g2]').forEach(b => b.onclick = () => { bank.give = +b.dataset.g2; drawOverlay(); });
+    $('obox').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { bank.get = +b.dataset.r; drawOverlay(); });
+    $('bok').onclick = () => { send({t: 'bank', give: bank.give, get: bank.get}); };
+    $('bcancel').onclick = () => { localOv = null; drawOverlay(); };
+    return;
+  }
+  if (localOv === 'trade') {
+    const ok = total(trade.give) > 0 && total(trade.get) > 0 && trade.give.every((n, i) => !(n && trade.get[i]));
+    showOv(`<h2>Offer a trade</h2><p>Other players (and bots) can accept it.</p>
+      <b>You give</b>${trade.give.map((n, i) => counterRow('', i, n, 'tg')).join('')}
+      <b>You get</b>${trade.get.map((n, i) => counterRow('', i, n, 'tr')).join('')}
+      <div class="row"><button id="tok" ${ok ? '' : 'disabled'}>Send offer</button><button class="alt" id="tcancel">Close</button></div>`);
+    const bind = (name, arr, limit) => $('obox').querySelectorAll(`[data-${name}]`).forEach(b => b.onclick = () => {
+      const i = +b.dataset.i, v = arr[i] + +b.dataset[name];
+      if (v >= 0 && v <= limit(i)) arr[i] = v;
+      drawOverlay();
+    });
+    bind('tg', trade.give, i => S.hand[i]); bind('tr', trade.get, () => 9);
+    $('tok').onclick = () => { send({t: 'offer', give: trade.give, get: trade.get}); localOv = null; trade = {give: [0,0,0,0,0], get: [0,0,0,0,0]}; drawOverlay(); };
+    $('tcancel').onclick = () => { localOv = null; drawOverlay(); };
+    return;
+  }
+  if (localOv === 'plenty') {
+    showOv(`<h2>Year of Plenty</h2><p>Pick 2 free resources (${plenty.length}/2).</p><div>${resBtns(-1, 'data-p')}</div>
+      <div class="row"><button class="alt" id="pcancel">Cancel</button></div>`);
+    $('obox').querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
+      plenty.push(+b.dataset.p);
+      if (plenty.length === 2) { send({t: 'play', card: 3, r1: plenty[0], r2: plenty[1]}); localOv = null; }
+      drawOverlay();
+    });
+    $('pcancel').onclick = () => { localOv = null; drawOverlay(); };
+    return;
+  }
+  if (localOv === 'monopoly') {
+    showOv(`<h2>Monopoly</h2><p>Pick a resource: every other player gives you all of theirs.</p><div>${resBtns(-1, 'data-m')}</div>
+      <div class="row"><button class="alt" id="mcancel">Cancel</button></div>`);
+    $('obox').querySelectorAll('[data-m]').forEach(b => b.onclick = () => { send({t: 'play', card: 4, r1: +b.dataset.m}); localOv = null; drawOverlay(); });
+    $('mcancel').onclick = () => { localOv = null; drawOverlay(); };
+    return;
+  }
+  hideOv();
+}
+
+// ---------------------------------------------------------------- buttons
+// Build tools toggle an "armed" mode; the board then highlights where that piece can go
+function arm(k) { mode = mode === k ? null : k; moveFrom = -1; if (S) drawBoard(), drawPanel(); }
+$('rollBtn').onclick = () => send({t: 'roll'});
+$('roadBtn').onclick = () => arm('road');
+$('shipBtn').onclick = () => arm('ship');
+$('moveBtn').onclick = () => arm('move');
+$('settleBtn').onclick = () => arm('settle');
+$('cityBtn').onclick = () => arm('city');
+$('devBtn').onclick = () => send({t: 'buy'});
+$('bankBtn').onclick = () => { bank = {give: -1, get: -1}; localOv = 'bank'; drawOverlay(); };
+$('tradeBtn').onclick = () => { localOv = 'trade'; drawOverlay(); };
+$('endBtn').onclick = () => { mode = null; moveFrom = -1; send({t: 'end'}); };
+$('leaveBtn').onclick = () => { if (!S || !playing() || !seated() || confirm('Leave the game? A bot will take your seat.')) ws && ws.close(); };
+$('chatIn').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.value.trim()) { send({t: 'chat', m: e.target.value}); e.target.value = ''; }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Catan: Cities &amp; Knights</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%;background:#0e1014;color:#eee;font-family:Segoe UI,Arial,sans-serif;-webkit-user-select:none;user-select:none}
+  /* the game page sits on a dark wooden table (soft grain made of repeating stripes) */
+  body{background:radial-gradient(ellipse at 50% 30%,rgba(0,0,0,0) 0%,rgba(0,0,0,.55) 100%),
+    repeating-linear-gradient(90deg,#4b3220 0,#4b3220 46px,#452e1d 46px,#452e1d 92px,#4f3623 92px,#4f3623 140px);min-height:100vh}
+  button,input{font:inherit;border:0;border-radius:8px;padding:8px 14px}
+  button{background:#3a8f4a;color:#fff;cursor:pointer;font-weight:600}
+  button:hover:not(:disabled){background:#46a858}
+  button:disabled{opacity:.35;cursor:not-allowed}
+  button.alt{background:#4a525c} button.alt:hover:not(:disabled){background:#5d6772}
+  button.gold{background:#c98a14} button.gold:hover:not(:disabled){background:#e0a02a}
+  button.red{background:#b8443c} button.red:hover:not(:disabled){background:#d2564d}
+  button.sm{padding:4px 9px;font-size:12px}
+  button.on{outline:2px solid #ffd76a}
+  input{background:#1c222b;color:#fff;border:1px solid #3a4452;-webkit-user-select:text;user-select:text}
+  #hubLink{position:fixed;top:10px;left:10px;z-index:30;color:#9f9;text-decoration:none;font-size:14px;background:rgba(0,0,0,.5);padding:6px 10px;border-radius:6px}
+  .hidden{display:none!important}
+
+  /* ---- menu ---- */
+  #menu{max-width:640px;margin:0 auto;padding:70px 18px 40px;text-align:center}
+  #menu h1{font-size:clamp(32px,7vw,56px);margin:0;background:linear-gradient(90deg,#f0b46a,#e0443e);-webkit-background-clip:text;background-clip:text;color:transparent}
+  #menu p{color:#b9b19a}
+  #nameIn{width:min(280px,80%);text-align:center;font-size:18px}
+  .card{background:rgba(0,0,0,.35);border:1px solid #2d3a47;border-radius:14px;padding:14px 18px;margin:16px 0}
+  .card h3{margin:0 0 8px;color:#ffd76a}
+  .tbl{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#18202a;border:1px solid #2d3a47;border-radius:12px;padding:10px 16px;margin:8px 0;text-align:left}
+  .tbl b{color:#ffd76a} .tbl small{color:#8a919c;display:block}
+  .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;align-items:center;margin:6px 0}
+
+  /* ---- game layout: board on the left, control panel on the right ---- */
+  #game{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:12px;padding:44px 12px 12px;max-width:1320px;margin:0 auto}
+  /* wooden frame around the sea, like the box-lid frame of the real board */
+  #boardWrap{background:#1b5f8c;border-radius:14px;border:14px solid #7a4a22;padding:0;align-self:start;overflow:hidden;
+    box-shadow:inset 0 0 0 3px #4a2d12,inset 0 0 18px rgba(0,0,0,.6),0 10px 30px rgba(0,0,0,.6)}
+  #board{width:100%;height:auto;max-height:calc(100vh - 70px);display:block}
+  #panel{display:flex;flex-direction:column;gap:8px;min-width:0}
+  .box{background:rgba(30,18,8,.72);border:1px solid #8a5a2b;border-radius:12px;padding:8px 10px;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+  .box h4{margin:0 0 4px;font-size:12px;letter-spacing:.5px;text-transform:uppercase;color:#d9b36a}
+  #status{font-weight:700;color:#ffd76a;min-height:22px}
+  .pl{display:flex;align-items:center;gap:6px;padding:3px 5px;border-radius:8px;border:2px solid transparent;font-size:13px;flex-wrap:wrap}
+  .pl.turn{border-color:#ffd76a;background:rgba(255,215,106,.08)}
+  .pl .sw{width:14px;height:14px;border-radius:50%;flex:none;border:2px solid #000}
+  .pl .nm{font-weight:700;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:60px}
+  .pl .st{color:#aab3ae;font-size:11px;white-space:nowrap}
+  .pl .vp{color:#ffd76a;font-weight:700}
+  .pl .imp{flex-basis:100%;font-size:11px;color:#c9c2a8;padding-left:20px}
+  .tag{display:inline-block;border-radius:4px;padding:0 4px;margin-right:3px;font-weight:700;color:#111;font-size:10px}
+  /* ---- resource / commodity cards: cream-bordered cards, one per type, with a count badge ---- */
+  #hand{display:grid;grid-template-columns:repeat(4,1fr);gap:9px 7px}
+  .rc{position:relative;aspect-ratio:5/6;border-radius:9px;background:#f8f1dc;border:2px solid #d6c9a0;padding:4px;
+      display:flex;flex-direction:column;box-shadow:0 2px 5px rgba(0,0,0,.5);transition:transform .15s}
+  .rc.com{background:#efe3c9;border-color:#b79a5a}
+  .rc:hover{transform:translateY(-3px)}
+  .rc .art{flex:1;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:24px;border:1px solid rgba(0,0,0,.35);box-shadow:inset 0 0 8px rgba(0,0,0,.35)}
+  .rc .nm{font-size:9px;font-weight:800;text-align:center;color:#3a2e14;margin-top:3px;letter-spacing:.3px;text-transform:uppercase}
+  .rc .n{position:absolute;top:-7px;right:-7px;min-width:22px;height:22px;border-radius:11px;background:#c8261f;color:#fff;font-size:13px;font-weight:800;
+      display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.6)}
+  .rc.s2{box-shadow:2px 2px 0 #cdbf90,0 2px 5px rgba(0,0,0,.5)} .rc.s3{box-shadow:2px 2px 0 #cdbf90,4px 4px 0 #b9ab7c,0 2px 5px rgba(0,0,0,.5)}
+  .rc.zero{opacity:.3;filter:grayscale(.6)} .rc.zero .n{display:none}
+  #dice{display:flex;gap:6px;align-items:center}
+  .die{width:36px;height:36px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:30px;line-height:1;border:2px solid rgba(0,0,0,.4);box-shadow:0 2px 4px rgba(0,0,0,.5)}
+  .die.red{background:#c8261f;color:#fff} .die.yel{background:#f2c230;color:#3a2a00}
+  .die.ev{font-size:20px;color:#fff;font-weight:800}
+  /* ---- improvements ---- */
+  .trk{display:flex;align-items:center;gap:6px;margin:3px 0;font-size:12px}
+  .trk .tn{width:62px;font-weight:800}
+  .trk .lv{display:flex;gap:3px;flex:1}
+  .trk .lv i{width:16px;height:16px;border-radius:4px;border:2px solid rgba(0,0,0,.5);background:rgba(255,255,255,.1);display:block}
+  .trk .lv i.f{border-color:#000}
+  /* ---- progress cards: parchment cards, tinted per deck; playable ones glow ---- */
+  #progs{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+  .dc{width:80px;min-height:112px;border-radius:9px;background:linear-gradient(160deg,#f6e9c0,#d9c28a);border:3px solid #8a6a2b;padding:4px;color:#3a2810;
+      display:flex;flex-direction:column;align-items:center;text-align:center;box-shadow:0 2px 5px rgba(0,0,0,.5);position:relative;font-family:Georgia,serif}
+  .dc.d0{border-color:#d3a417} .dc.d1{border-color:#3f7fd0} .dc.d2{border-color:#3fa050}
+  .dc .tt{font-size:10px;font-weight:800;line-height:1.1;margin-top:2px}
+  .dc .ds{font-size:8px;line-height:1.1;margin-top:auto;opacity:.85}
+  .dc .ic{font-size:20px}
+  .dc .q{position:absolute;top:-7px;right:-7px;min-width:20px;height:20px;border-radius:10px;background:#3a2810;color:#fff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid #f6e9c0}
+  .dc.play{cursor:pointer;box-shadow:0 0 10px #ffd76a,0 2px 5px rgba(0,0,0,.5)} .dc.play:hover{transform:translateY(-4px)}
+  .dc.off{opacity:.55;filter:grayscale(.4)}
+  #log{font-size:12px;color:#aab3ae;max-height:110px;overflow-y:auto;-webkit-user-select:text;user-select:text}
+  #chatLog{max-height:90px;overflow-y:auto;font-size:13px;-webkit-user-select:text;user-select:text} #chatLog b{color:#ffd76a}
+  #chatIn{width:100%;font-size:13px;padding:6px 9px;margin-top:4px}
+  small.cost{opacity:.75;font-weight:400}
+  #actions .row button{padding:6px 9px;font-size:13px}
+  #kpanel{font-size:13px}
+  #barbTxt{font-size:12px;color:#d9d2b8;margin-top:2px}
+
+  /* ---- overlays (bank trade, offers, discard, card parameters, game over) ---- */
+  .ov{position:fixed;inset:0;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;z-index:50;padding:14px}
+  .ovbox{background:#1a222b;border:2px solid #3a4a58;border-radius:16px;padding:18px 24px;max-width:min(520px,94vw);max-height:92vh;overflow:auto;text-align:center}
+  .ovbox h2{margin:0 0 8px;color:#ffd76a} .ovbox p{color:#aab3ae;margin:6px 0 12px}
+  .rbtn{padding:8px 10px;margin:3px;font-size:20px;background:#2c3642;border:2px solid transparent}
+  .rbtn.sel{border-color:#ffd76a}
+  .cnt{display:flex;align-items:center;justify-content:center;gap:6px;margin:3px 0}
+  .cnt .lbl{width:104px;text-align:left} .cnt b{display:inline-block;min-width:24px}
+  .cnt button{padding:2px 10px}
+  #toast{position:fixed;left:50%;top:56px;transform:translateX(-50%);background:#b8443c;color:#fff;padding:9px 18px;border-radius:10px;z-index:80;font-size:14px;pointer-events:none;opacity:0;transition:opacity .25s}
+  #toast.on{opacity:1}
+  /* clickable spots on the SVG board pulse so they are easy to see */
+  .spot{cursor:pointer;animation:pulse 1.1s infinite alternate}
+  .ksel{cursor:pointer}
+  @keyframes pulse{from{opacity:.45}to{opacity:1}}
+  @media (max-width:980px){#game{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<a id="hubLink" href="/catan/">&larr; Catan editions</a>
+<div id="toast"></div>
+
+<div id="menu">
+  <h1>Catan: Cities &amp; Knights</h1>
+  <p>Improve your cities, raise knights against the barbarian ship and win the progress cards. First to 13 victory points wins.</p>
+  <input id="nameIn" maxlength="12" placeholder="Your name">
+  <div class="card">
+    <h3>Play against bots</h3>
+    <button class="gold" id="soloBtn">Start solo game (you + 3 bots)</button>
+  </div>
+  <div class="card">
+    <h3>Play with friends</h3>
+    <p style="margin:0 0 6px;font-size:13px">Join a table. Empty seats are filled by bots when someone presses Start.</p>
+    <div id="tables"></div>
+  </div>
+</div>
+
+<div id="game" class="hidden">
+  <div id="boardWrap"><svg id="board"></svg></div>
+  <div id="panel">
+    <div class="box"><div id="status"></div></div>
+    <div class="box"><h4>Barbarians</h4><div id="barb"></div><div id="barbTxt"></div></div>
+    <div class="box" id="players"></div>
+    <div class="box" id="mine">
+      <div id="hand"></div>
+      <div class="row" style="justify-content:space-between;margin:10px 0 2px">
+        <div id="dice"></div>
+        <div id="vpLine" style="color:#ffd76a;font-weight:700;text-align:right"></div>
+      </div>
+    </div>
+    <div class="box" id="impBox"><h4>City improvements</h4><div id="imps"></div></div>
+    <div class="box" id="progBox"><h4>Progress cards</h4><div id="progs"></div></div>
+    <div class="box" id="kBox"><h4>Knight</h4><div id="kpanel"></div></div>
+    <div class="box" id="actions">
+      <div class="row" style="margin:0">
+        <button id="rollBtn" class="gold">Roll dice</button>
+        <button id="roadBtn" class="alt">Road <small class="cost">🌲🧱</small></button>
+        <button id="settleBtn" class="alt">Settlement <small class="cost">🌲🧱🐑🌾</small></button>
+        <button id="cityBtn" class="alt">City <small class="cost">🌾🌾⛰️⛰️⛰️</small></button>
+        <button id="knightBtn" class="alt">Knight <small class="cost">🐑⛰️</small></button>
+        <button id="wallBtn" class="alt">Wall <small class="cost">🧱🧱</small></button>
+        <button id="bankBtn" class="alt">Bank trade</button>
+        <button id="tradeBtn" class="alt">Offer trade</button>
+        <button id="endBtn" class="red">End turn</button>
+      </div>
+    </div>
+    <div class="box" id="offerBox"></div>
+    <div class="box"><div id="log"></div></div>
+    <div class="box" id="chatBox"><div id="chatLog"></div><input id="chatIn" maxlength="120" placeholder="Chat - press Enter"></div>
+    <div class="row" style="margin:0"><button class="alt" id="leaveBtn">Leave game</button></div>
+  </div>
+</div>
+
+<div id="overlay" class="ov hidden"><div class="ovbox" id="obox"></div></div>
+
+<script>
+/* ===========================================================================
+   Catan: Cities & Knights client. The server is authoritative: it sends
+     - one "geo" message with the fixed board geometry and the progress-card catalogue
+     - a "st" snapshot after every change, containing everything this player may see
+   The client only draws that state and sends back small intent messages.
+   Card indexes everywhere: 0 lumber, 1 brick, 2 wool, 3 grain, 4 ore, 5 cloth, 6 coin, 7 paper.
+   Tracks / decks: 0 Trade (yellow), 1 Politics (blue), 2 Science (green).
+   =========================================================================== */
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+const RES  = ['Lumber', 'Brick', 'Wool', 'Grain', 'Ore', 'Cloth', 'Coin', 'Paper'];
+const EM   = ['🌲', '🧱', '🐑', '🌾', '⛰️', '🧵', '🪙', '📜'];
+const DESERT = '#d8c690';
+const PCOL = ['#e0443e', '#3f86e0', '#f2f2f2', '#f09a2a'];             // player colours by seat
+const TCOL = ['#e0b030', '#3f7fd0', '#3fa050'];                        // track colours: Trade, Politics, Science
+const TNAME = ['Trade', 'Politics', 'Science'];
+const TABIL = ['Trading House: commodities 2:1', 'Fortress: mighty knights', 'Aqueduct: resource when nothing produced'];
+const KNAME = ['', 'Basic', 'Strong', 'Mighty'];
+const SC = 54;                                                        // pixels per board unit
+
+// Enum values mirrored from the server (CitiesKnightsTable.cs)
+const PH = {LOBBY: 0, SETUP: 1, PLAY: 2, OVER: 3};
+const SUB = {ROLL: 0, MAIN: 1, DISCARD: 2, ROBBER: 3};
+
+let ws = null, geo = null, S = null;
+let mode = null;            // armed build tool: 'road' | 'settle' | 'city' | 'knight' | 'wall' | null
+let selK = -1;              // selected own knight (vertex id)
+let localOv = null;         // local overlay: 'bank' | 'trade' | 'pc' | null
+let bank = {give: -1, get: -1}, trade = {give: Array(8).fill(0), get: Array(8).fill(0)}, dsc = Array(8).fill(0);
+let pc = null;              // progress card being played: {card, kind, a, b}
+let pcHex = null;           // card id waiting for a hex click on the board
+
+const send = o => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2600); }
+
+// ---------------------------------------------------------------- menu / connection
+$('nameIn').value = localStorage.getItem('ckName') || '';
+$('soloBtn').onclick = () => connect('solo');
+
+// Table list for multiplayer, refreshed while we're in the menu
+async function loadTables() {
+  try {
+    const rows = await (await fetch('/api/catan-ck/tables')).json();
+    $('tables').innerHTML = rows.map(r => `
+      <div class="tbl"><div><b>Table ${r.id}</b> &middot; ${r.players}/4 players${r.spectators ? ' &middot; ' + r.spectators + ' watching' : ''}
+        <small>${esc(r.state)}${r.names.length ? ' &middot; ' + r.names.map(esc).join(', ') : ''}</small></div>
+        <button data-t="${r.id}">${r.state === 'Waiting for players' && r.players < 4 ? 'Join' : 'Watch'}</button></div>`).join('');
+    $('tables').querySelectorAll('button').forEach(b => b.onclick = () => connect('table', b.dataset.t));
+  } catch {}
+}
+loadTables(); setInterval(() => { if (!ws) loadTables(); }, 4000);
+
+function connect(kind, table) {
+  const name = $('nameIn').value.trim() || 'Player';
+  localStorage.setItem('ckName', name);
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/catan-ck?mode=' + kind + (table ? '&table=' + table : ''));
+  ws.onopen = () => send({t: 'join', name});
+  ws.onmessage = ev => {
+    const m = JSON.parse(ev.data);
+    if (m.t === 'geo') { geo = m; }
+    else if (m.t === 'st') {
+      S = m;
+      $('menu').classList.add('hidden'); $('game').classList.remove('hidden');
+      render();
+    } else if (m.t === 'err') toast(m.m);
+  };
+  ws.onclose = () => { ws = null; S = null; mode = null; selK = -1; pc = null; pcHex = null; localOv = null; hideOv(); $('game').classList.add('hidden'); $('menu').classList.remove('hidden'); loadTables(); };
+}
+
+// ---------------------------------------------------------------- derived helpers
+const seated = () => S.you < 4;
+const myTurn = () => seated() && S.cur === S.you;
+const playing = () => S.ph === PH.PLAY || S.ph === PH.SETUP;
+const hasRes = cost => cost.every((c, i) => (S.hand[i] || 0) >= c);
+const total = a => a.reduce((x, y) => x + y, 0);
+const chips = a => a.map((n, i) => n ? `${n}${EM[i]}` : '').filter(Boolean).join(' ');
+const mainPhase = () => myTurn() && S.ph === PH.PLAY && S.sub === SUB.MAIN;
+
+// ---------------------------------------------------------------- rendering: board (SVG)
+function render() {
+  if (!geo || !S) return;
+  if (selK >= 0 && !S.knights.some(k => k.v === selK && k.o === S.you)) selK = -1;   // selected knight vanished
+  if (!mainPhase()) { mode = null; pcHex = null; }
+  drawBoard(); drawPanel(); drawOverlay();
+}
+
+// Little illustrations drawn on each terrain tile so the board looks like the printed one.
+// Positions come from a tiny seeded random generator, so a tile looks the same on every redraw.
+function terrainArt(res, cx, cy, i) {
+  let seed = (i + 3) * 7919;
+  const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  const R = SC * 0.78;
+  const spots = n => Array.from({length: n}, () => [cx + (rnd() - .5) * R * 1.7, cy + (rnd() - .5) * R * 1.5]).sort((a, b) => a[1] - b[1]);
+  let a = '';
+  if (res === 0) {            // forest: pine trees
+    for (const [x, y] of spots(11)) { const s = 8 + rnd() * 4;
+      a += `<rect x="${x - 1.5}" y="${y + s * .5}" width="3" height="5" fill="#5a3a1a"/>
+            <polygon points="${x},${y - s * 1.7} ${x - s * .85},${y + s * .6} ${x + s * .85},${y + s * .6}" fill="#1f6130" stroke="#0f3a19" stroke-width="1"/>
+            <polygon points="${x},${y - s * 1.7} ${x - s * .3},${y - s * .5} ${x + s * .55},${y + s * .1} ${x + s * .85},${y + s * .6}" fill="#2f8a43" opacity=".55"/>`; }
+  } else if (res === 1) {     // hills: rows of bricks
+    for (let r = -4; r <= 4; r++) for (let c = -5; c <= 5; c++) {
+      const x = cx + c * 15 + (r % 2 ? 7 : 0), y = cy + r * 9;
+      a += `<rect x="${x - 7}" y="${y - 4}" width="14" height="8" rx="1.5" fill="${(r + c) % 3 ? '#c76a3a' : '#a9532b'}" stroke="#7a3a1c" stroke-width=".8" opacity=".85"/>`;
+    }
+  } else if (res === 2) {     // pasture: little sheep
+    for (const [x, y] of spots(5)) a += `<ellipse cx="${x}" cy="${y + 5}" rx="11" ry="7" fill="#fbfbf3" stroke="#999" stroke-width="1"/>
+        <circle cx="${x - 5}" cy="${y + 2}" r="4" fill="#fff"/><circle cx="${x + 3}" cy="${y + 1}" r="4.5" fill="#fff"/>
+        <circle cx="${x + 11}" cy="${y + 4}" r="3.6" fill="#2a2a2a"/>
+        <rect x="${x - 6}" y="${y + 10}" width="2" height="4" fill="#2a2a2a"/><rect x="${x + 3}" y="${y + 10}" width="2" height="4" fill="#2a2a2a"/>`;
+  } else if (res === 3) {     // fields: furrows with wheat ears
+    for (let r = -5; r <= 5; r++) a += `<line x1="${cx - 60}" y1="${cy + r * 10}" x2="${cx + 60}" y2="${cy + r * 10 - 12}" stroke="#c9a21f" stroke-width="3" opacity=".7"/>`;
+    for (const [x, y] of spots(12)) a += `<line x1="${x}" y1="${y + 8}" x2="${x}" y2="${y - 6}" stroke="#8a6a12" stroke-width="1.5"/>
+        <ellipse cx="${x - 3}" cy="${y - 2}" rx="2" ry="4" fill="#f5d44a" transform="rotate(-25 ${x - 3} ${y - 2})"/><ellipse cx="${x + 3}" cy="${y - 2}" rx="2" ry="4" fill="#f5d44a" transform="rotate(25 ${x + 3} ${y - 2})"/>
+        <ellipse cx="${x}" cy="${y - 7}" rx="2" ry="4.5" fill="#ffe36a"/>`;
+  } else if (res === 4) {     // mountains: grey peaks with snow caps
+    for (const [x, y, s] of [[cx - 22, cy + 14, 30], [cx + 22, cy + 16, 34], [cx, cy - 6, 40]])
+      a += `<polygon points="${x},${y - s} ${x - s * .8},${y + s * .4} ${x + s * .8},${y + s * .4}" fill="#8b949e" stroke="#4d555d" stroke-width="1.5"/>
+            <polygon points="${x},${y - s} ${x - s * .8},${y + s * .4} ${x},${y + s * .1}" fill="#6c757e" opacity=".6"/>
+            <polygon points="${x},${y - s} ${x - s * .25},${y - s * .6} ${x - s * .08},${y - s * .68} ${x + s * .1},${y - s * .55} ${x + s * .26},${y - s * .62}" fill="#fff"/>`;
+  } else {                    // desert: dunes and a cactus
+    a += `<path d="M ${cx - 60} ${cy + 25} Q ${cx - 30} ${cy + 5} ${cx} ${cy + 25} T ${cx + 60} ${cy + 25}" fill="none" stroke="#b79d58" stroke-width="2.5"/>
+          <path d="M ${cx - 60} ${cy - 20} Q ${cx - 30} ${cy - 38} ${cx} ${cy - 20} T ${cx + 60} ${cy - 20}" fill="none" stroke="#b79d58" stroke-width="2.5"/>
+          <rect x="${cx + 18}" y="${cy + 20}" width="6" height="20" rx="3" fill="#3e8a4a"/><rect x="${cx + 10}" y="${cy + 26}" width="4" height="10" rx="2" fill="#3e8a4a"/><rect x="${cx + 28}" y="${cy + 24}" width="4" height="10" rx="2" fill="#3e8a4a"/>`;
+  }
+  return a;
+}
+
+// terrain gradients for 5 resources + desert (index 5); commodity cards reuse nearby colours
+const TERRAIN_GRAD = [['#58a95a', '#2f7d3a'], ['#e49a63', '#b5532f'], ['#c6ec8a', '#8fc455'], ['#f7e27a', '#d9b92e'], ['#c4cbd2', '#808a94'], ['#f1e2ae', '#cdb676']];
+const CARD_GRAD = TERRAIN_GRAD.slice(0, 5).concat([['#e9c8f0', '#a56fb5'], ['#ffe58a', '#d9a21b'], ['#f7f1dc', '#c8bd96']]);   // cloth, coin, paper
+
+// A knight pawn: a shield with its level number. Inactive = pale shield with a coloured rim, active = solid colour with gold rim.
+function knightSvg(k, x, y) {
+  const c = PCOL[k.o], dark = k.o === 2 ? '#333' : '#fff';
+  return `<g filter="url(#sh)"><path d="M ${x - 9} ${y - 13} L ${x + 9} ${y - 13} L ${x + 9} ${y} Q ${x + 9} ${y + 10} ${x} ${y + 14} Q ${x - 9} ${y + 10} ${x - 9} ${y} Z"
+      fill="${k.a ? c : '#d9d6cc'}" stroke="${k.a ? '#ffd76a' : c}" stroke-width="${k.a ? 3 : 3.5}" stroke-linejoin="round"/>
+      <polygon points="${x - 5},${y - 13} ${x},${y - 21} ${x + 5},${y - 13}" fill="${k.l === 3 ? '#ffd76a' : k.l === 2 ? '#d0d0d0' : '#8a6a3a'}" stroke="#1a1208" stroke-width="1.5"/></g>
+      <text x="${x}" y="${y + 6}" font-size="15" font-weight="900" font-family="Georgia,serif" text-anchor="middle" fill="${k.a ? dark : '#333'}">${k.l}</text>`;
+}
+
+function drawBoard() {
+  // Fit the viewBox around all vertices with a margin for the harbours
+  const xs = geo.v.map(p => p[0]), ys = geo.v.map(p => p[1]);
+  const pad = 1.7, x0 = Math.min(...xs) - pad, x1 = Math.max(...xs) + pad, y0 = Math.min(...ys) - pad, y1 = Math.max(...ys) + pad;
+  const svg = $('board');
+  svg.setAttribute('viewBox', `${x0 * SC} ${y0 * SC} ${(x1 - x0) * SC} ${(y1 - y0) * SC}`);
+  const P = i => [geo.v[i][0] * SC, geo.v[i][1] * SC];
+  const poly = hx => hx.v.map(v => P(v).join(',')).join(' ');
+
+  // ---- shared definitions: ocean, terrain gradients, drop shadow, per-hex clip paths ----
+  let h = `<defs>
+    <linearGradient id="ocean" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f8cc0"/><stop offset="1" stop-color="#1b5f8c"/></linearGradient>
+    <pattern id="waves" width="46" height="22" patternUnits="userSpaceOnUse"><path d="M0 11 Q11.5 0 23 11 T46 11" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="2"/></pattern>
+    <!-- userSpaceOnUse: with the default bounding-box region a perfectly vertical road (zero width) would be clipped away and vanish -->
+    <filter id="sh" filterUnits="userSpaceOnUse" x="-3000" y="-3000" width="6000" height="6000"><feDropShadow dx="1.5" dy="2.5" stdDeviation="1.8" flood-opacity=".55"/></filter>
+    ${TERRAIN_GRAD.map((g, k) => `<radialGradient id="tg${k}" cx=".5" cy=".45" r=".7"><stop offset="0" stop-color="${g[0]}"/><stop offset="1" stop-color="${g[1]}"/></radialGradient>`).join('')}
+    ${geo.hexes.map((hx, i) => `<clipPath id="hc${i}"><polygon points="${poly(hx)}"/></clipPath>`).join('')}
+  </defs>
+  <rect x="${x0 * SC}" y="${y0 * SC}" width="${(x1 - x0) * SC}" height="${(y1 - y0) * SC}" fill="url(#ocean)"/>
+  <rect x="${x0 * SC}" y="${y0 * SC}" width="${(x1 - x0) * SC}" height="${(y1 - y0) * SC}" fill="url(#waves)"/>`;
+
+  // 1. island: a sandy beach ring under the tiles, then each tile with its terrain art and number token
+  geo.hexes.forEach(hx => { h += `<polygon points="${poly(hx)}" fill="#e9d9a6" stroke="#e9d9a6" stroke-width="16" stroke-linejoin="round"/>`; });
+  geo.hexes.forEach((hx, i) => {
+    const res = S.hexRes[i], cx = hx.x * SC, cy = hx.y * SC;
+    h += `<polygon points="${poly(hx)}" fill="url(#tg${res < 0 ? 5 : res})" stroke="#3b3320" stroke-width="2.5" stroke-linejoin="round"/>
+          <g clip-path="url(#hc${i})">${terrainArt(res, cx, cy, i)}</g>
+          <polygon points="${poly(hx)}" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="1.5" stroke-linejoin="round"/>`;
+    const n = S.hexNum[i];
+    if (n) {   // cardboard number token with probability dots (6 and 8 in red, like the real game)
+      const hot = n === 6 || n === 8, pips = 6 - Math.abs(7 - n);
+      h += `<g filter="url(#sh)"><circle cx="${cx}" cy="${cy}" r="16.5" fill="#f4e7bd" stroke="#a88f50" stroke-width="2"/>
+            <circle cx="${cx}" cy="${cy}" r="13.5" fill="none" stroke="#cdb67a" stroke-width=".8"/></g>
+            <text x="${cx}" y="${cy + 4}" font-size="${hot ? 17 : 15}" font-weight="800" font-family="Georgia,serif" text-anchor="middle" fill="${hot ? '#c8261f' : '#2a2418'}">${n}</text>
+            <text x="${cx}" y="${cy + 12}" font-size="7" text-anchor="middle" fill="${hot ? '#c8261f' : '#5a4a28'}">${'•'.repeat(pips)}</text>`;
+    }
+  });
+
+  // 2. harbours: a little ship out at sea, tied to the coast by two wooden piers
+  geo.ports.forEach((pv, i) => {
+    const a = P(pv[0]), b = P(pv[1]), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, len = Math.hypot(mx, my) || 1;
+    const lx = mx + mx / len * 40, ly = my + my / len * 40, t = S.portType[i];
+    h += `<line x1="${a[0]}" y1="${a[1]}" x2="${lx}" y2="${ly}" stroke="#6b4423" stroke-width="4" stroke-linecap="round"/>
+          <line x1="${b[0]}" y1="${b[1]}" x2="${lx}" y2="${ly}" stroke="#6b4423" stroke-width="4" stroke-linecap="round"/>
+          <g filter="url(#sh)"><path d="M ${lx - 17} ${ly + 3} L ${lx + 17} ${ly + 3} L ${lx + 11} ${ly + 12} L ${lx - 11} ${ly + 12} Z" fill="#8a5a2b" stroke="#4a2d12" stroke-width="1.5"/>
+          <polygon points="${lx},${ly - 17} ${lx},${ly + 2} ${lx + 13},${ly + 2}" fill="#fbf7ec" stroke="#888" stroke-width="1"/>
+          <rect x="${lx - 1}" y="${ly - 17}" width="2" height="20" fill="#4a2d12"/></g>
+          <rect x="${lx - 19}" y="${ly + 13}" width="38" height="14" rx="7" fill="#f3e6c4" stroke="#7a6a40" stroke-width="1.5"/>
+          <text x="${lx}" y="${ly + 24}" font-size="10" font-weight="700" text-anchor="middle" fill="#222">${t === 5 ? '3:1' : '2:1 ' + EM[t]}</text>`;
+  });
+
+  // 3. roads: wooden bars (dark outline, player colour, light top edge), shortened so corners stay visible
+  S.eOwner.forEach((o, e) => {
+    if (o < 0) return;
+    let [ax, ay] = P(geo.e[e][0]), [bx, by] = P(geo.e[e][1]);
+    const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy), ux = dx / L * 7, uy = dy / L * 7;
+    ax += ux; ay += uy; bx -= ux; by -= uy;
+    h += `<g filter="url(#sh)"><line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="#1a1208" stroke-width="12" stroke-linecap="butt"/>
+          <line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="${PCOL[o]}" stroke-width="8.5" stroke-linecap="butt"/></g>
+          <line x1="${ax}" y1="${ay - 2}" x2="${bx}" y2="${by - 2}" stroke="rgba(255,255,255,.4)" stroke-width="2"/>`;
+  });
+
+  // 4. buildings: settlement = house, city = tall building with tower; optional stone wall; metropolis = flag in the track colour
+  S.vOwner.forEach((o, v) => {
+    if (o < 0) return;
+    const [x, y] = P(v), c = PCOL[o];
+    if (S.vLvl[v] === 1) h += `<g filter="url(#sh)"><rect x="${x - 9}" y="${y - 4}" width="18" height="13" fill="${c}" stroke="#1a1208" stroke-width="2"/>
+        <polygon points="${x - 12},${y - 3} ${x},${y - 15} ${x + 12},${y - 3}" fill="${c}" stroke="#1a1208" stroke-width="2" stroke-linejoin="round"/></g>
+        <polygon points="${x - 12},${y - 3} ${x},${y - 15} ${x + 12},${y - 3}" fill="rgba(0,0,0,.28)"/><rect x="${x - 2}" y="${y + 2}" width="4" height="7" fill="rgba(0,0,0,.35)"/>`;
+    else {
+      if (S.vWall[v]) h += `<g filter="url(#sh)"><rect x="${x - 21}" y="${y + 6}" width="42" height="9" rx="2" fill="#a7adb3" stroke="#4a4f55" stroke-width="2"/></g>
+          ${[-18, -8, 2, 12].map(dx => `<rect x="${x + dx}" y="${y + 3}" width="6" height="5" fill="#a7adb3" stroke="#4a4f55" stroke-width="1.5"/>`).join('')}`;
+      h += `<g filter="url(#sh)"><rect x="${x - 15}" y="${y - 2}" width="30" height="12" fill="${c}" stroke="#1a1208" stroke-width="2"/>
+        <rect x="${x - 15}" y="${y - 12}" width="14" height="10" fill="${c}" stroke="#1a1208" stroke-width="2"/>
+        <polygon points="${x - 17},${y - 11} ${x - 8},${y - 21} ${x + 1},${y - 11}" fill="${c}" stroke="#1a1208" stroke-width="2" stroke-linejoin="round"/></g>
+        <polygon points="${x - 17},${y - 11} ${x - 8},${y - 21} ${x + 1},${y - 11}" fill="rgba(0,0,0,.28)"/><rect x="${x + 4}" y="${y + 3}" width="5" height="7" fill="rgba(0,0,0,.35)"/>`;
+      const mt = S.vMetro[v];
+      if (mt >= 0) h += `<g filter="url(#sh)"><rect x="${x - 9}" y="${y - 36}" width="2.5" height="16" fill="#3a2810"/>
+          <polygon points="${x - 7},${y - 36} ${x + 11},${y - 31} ${x - 7},${y - 26}" fill="${TCOL[mt]}" stroke="#1a1208" stroke-width="1.5"/></g>
+          <text x="${x + 1}" y="${y - 29}" font-size="7" font-weight="900" text-anchor="middle" fill="#111">M</text>`;
+    }
+  });
+
+  // 5. knights (public information) and the merchant token
+  S.knights.forEach(k => {
+    const [x, y] = P(k.v);
+    h += knightSvg(k, x, y - 2);
+    if (k.v === selK) h += `<circle cx="${x}" cy="${y - 2}" r="21" fill="none" stroke="#ffd76a" stroke-width="3" stroke-dasharray="5 3"/>`;
+  });
+  if (S.merchant.hex >= 0) {
+    const hx = geo.hexes[S.merchant.hex], mx = hx.x * SC - 26, my = hx.y * SC + 24;
+    h += `<g filter="url(#sh)"><circle cx="${mx}" cy="${my}" r="11" fill="#f2c230" stroke="${PCOL[S.merchant.owner]}" stroke-width="3.5"/></g>
+          <text x="${mx}" y="${my + 4}" font-size="11" font-weight="900" text-anchor="middle" fill="#3a2a00">M</text>`;
+  }
+
+  // 6. the robber: a dark pawn on its hex (greyed and see-through while still inactive)
+  if (S.robber >= 0) {
+    const hx = geo.hexes[S.robber], rx = hx.x * SC + 24, ry = hx.y * SC + 16;
+    h += `<g opacity="${S.robberOn ? 1 : .45}"><g filter="url(#sh)"><ellipse cx="${rx}" cy="${ry + 12}" rx="11" ry="4.5" fill="#15171a"/>
+          <path d="M ${rx - 9} ${ry + 12} Q ${rx - 6} ${ry - 4} ${rx} ${ry - 6} Q ${rx + 6} ${ry - 4} ${rx + 9} ${ry + 12} Z" fill="#2b2f35" stroke="#0a0b0d" stroke-width="1.5"/>
+          <circle cx="${rx}" cy="${ry - 11}" r="6.5" fill="#2b2f35" stroke="#0a0b0d" stroke-width="1.5"/></g>
+          <ellipse cx="${rx - 3}" cy="${ry - 3}" rx="2" ry="6" fill="rgba(255,255,255,.18)"/></g>`;
+  }
+
+  // 7. clickable highlights (only for the spots the server says are legal right now)
+  const robberMode = myTurn() && S.ph === PH.PLAY && S.sub === SUB.ROBBER;
+  if (myTurn()) {
+    const setup = S.ph === PH.SETUP;
+    const showS = setup || mode === 'settle', showC = mode === 'city', showR = setup || mode === 'road' || S.freeRoads > 0;
+    const showK = mode === 'knight' || S.freeKnights > 0, showW = mode === 'wall';
+    const ring = (k, v, r) => { const [x, y] = P(v); return `<circle class="spot" data-k="${k}" data-id="${v}" cx="${x}" cy="${y}" r="${r}" fill="rgba(255,255,255,.5)" stroke="#ffd76a" stroke-width="3"/>`; };
+    if (showS) S.canSettle.forEach(v => h += ring('settle', v, 12));
+    if (showC) S.canCity.forEach(v => h += ring('city', v, 16));
+    if (showK) S.canKnight.forEach(v => h += ring('knight', v, 13));
+    if (showW) S.canWall.forEach(v => h += ring('wall', v, 18));
+    if (showR) S.canRoad.forEach(e => { const a = P(geo.e[e][0]), b = P(geo.e[e][1]); h += `<line class="spot" data-k="road" data-id="${e}" x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#ffd76a" stroke-opacity=".8" stroke-width="12" stroke-linecap="round"/>`; });
+    if (robberMode) geo.hexes.forEach((hx, i) => {
+      if (i === S.robber) return;
+      h += `<polygon class="spot" data-k="robber" data-id="${i}" points="${poly(hx)}" fill="rgba(255,255,255,.3)" stroke="#ffd76a" stroke-width="3"/>`;
+    });
+    if (pcHex !== null) geo.hexes.forEach((hx, i) => {      // Merchant: hexes next to one of my buildings
+      if (!hx.v.some(v => S.vOwner[v] === S.you)) return;
+      h += `<polygon class="spot" data-k="pchex" data-id="${i}" points="${poly(hx)}" fill="rgba(255,255,255,.3)" stroke="#ffd76a" stroke-width="3"/>`;
+    });
+    if (mainPhase()) {
+      const sel = S.knights.find(k => k.v === selK);
+      if (sel) sel.mv.forEach(v => h += ring('kmove', v, 13));
+      S.knights.forEach(k => { if (k.o === S.you) { const [x, y] = P(k.v); h += `<circle class="ksel" data-k="ksel" data-id="${k.v}" cx="${x}" cy="${y - 2}" r="17" fill="transparent"/>`; } });
+    }
+  }
+  svg.innerHTML = h;
+  // One click handler per highlighted spot; the data attributes say what was clicked
+  svg.querySelectorAll('.spot, .ksel').forEach(el => el.onclick = () => {
+    const k = el.dataset.k, id = +el.dataset.id;
+    if (k === 'robber') send({t: 'robber', h: id});
+    else if (k === 'ksel') { selK = selK === id ? -1 : id; mode = null; drawBoard(); drawPanel(); return; }
+    else if (k === 'kmove') { send({t: 'kmove', from: selK, to: id}); selK = id; }
+    else if (k === 'pchex') { send({t: 'pc', card: pcHex, a: id}); pcHex = null; }
+    else send({t: k, [k === 'road' ? 'e' : 'v']: id});
+    if ((k === 'road' && S.freeRoads > 1) || (k === 'knight' && S.freeKnights > 1)) return;   // keep armed while free pieces remain
+    if (k !== 'kmove') mode = null;
+  });
+}
+
+// ---------------------------------------------------------------- rendering: side panel
+function statusText() {
+  if (S.ph === PH.LOBBY) return 'Waiting for players…';
+  if (S.ph === PH.OVER) return S.winner >= 0 ? `${S.players[S.winner].name} wins!` : 'Game over';
+  const who = S.players[S.cur].name, mine = myTurn();
+  if (S.ph === PH.SETUP) {
+    const second = S.vOwner.filter(o => o === S.cur).length >= 2;
+    return mine ? (S.needRoad ? 'Place a road next to your new piece' : second ? 'Place your CITY' : 'Place a settlement') : `${who} is setting up…`;
+  }
+  switch (S.sub) {
+    case SUB.ROLL: return mine ? 'Your turn - roll the dice' : `${who} is rolling…`;
+    case SUB.DISCARD: return S.discardNeed ? `Discard ${S.discardNeed} cards` : 'Waiting for players to discard…';
+    case SUB.ROBBER: return mine ? 'Move the robber - click a hex' : `${who} is moving the robber…`;
+    default: return mine ? (S.freeRoads ? `Place a free road (${S.freeRoads} left)` : S.freeKnights ? 'Place your free knight' : 'Your turn') : `${who}'s turn`;
+  }
+}
+
+// Barbarian track: the ship sails along 7 steps towards the island; strength is compared on arrival
+function drawBarb() {
+  let h = `<svg viewBox="0 0 330 54" style="width:100%;display:block">`;
+  for (let i = 0; i <= S.shipMax; i++) {
+    const x = 20 + i * 41;
+    if (i < S.shipMax) h += `<line x1="${x}" y1="38" x2="${x + 41}" y2="38" stroke="rgba(255,255,255,.25)" stroke-width="3"/>`;
+    h += i === S.shipMax ? `<text x="${x}" y="46" font-size="24" text-anchor="middle">🏝️</text>`
+      : `<circle cx="${x}" cy="38" r="9" fill="${i <= S.ship ? '#7c2a24' : '#244a66'}" stroke="#0b2233" stroke-width="2"/>`;
+  }
+  h += `<text x="${20 + S.ship * 41}" y="30" font-size="24" text-anchor="middle">⛵</text></svg>`;
+  $('barb').innerHTML = h;
+  const act = S.players.reduce((a, p) => a + p.kstr, 0), mineK = seated() ? S.players[S.you].kstr : 0;
+  $('barbTxt').innerHTML = `Attack in ${S.shipMax - S.ship} ship roll(s). Barbarian strength <b>${S.barb}</b> (cities) vs active knights <b>${act}</b>${seated() ? ` (yours ${mineK})` : ''}.
+    ${S.robberOn ? '' : 'Robber sleeps until the first attack.'}${S.lastAttack ? '<br><i>Last attack: ' + esc(S.lastAttack) + '</i>' : ''}`;
+}
+
+function drawPanel() {
+  $('status').textContent = statusText();
+  drawBarb();
+
+  // player list: colour, name, public victory points, cards, knights, improvement levels
+  $('players').innerHTML = S.players.map((p, i) => !p.on ? `<div class="pl"><span class="sw" style="background:#333"></span><span class="nm" style="color:#667">empty seat</span></div>` : `
+    <div class="pl ${playing() && S.cur === i ? 'turn' : ''}">
+      <span class="sw" style="background:${PCOL[i]}"></span>
+      <span class="nm">${p.bot ? '🤖 ' : ''}${esc(p.name)}${i === S.you ? ' (you)' : ''}</span>
+      <span class="st">🃏${p.cards} 📜${p.prog} ⚔${p.knights}/${p.kstr} 🛣${p.road}${p.longest ? ' 🏆' : ''}</span>
+      <span class="vp">${p.vp}★</span>
+      <div class="imp">${[0, 1, 2].map(t => `<span class="tag" style="background:${TCOL[t]}">${TNAME[t][0]}${p.imp[t]}${S.metroOwner[t] === i ? '★' : ''}</span>`).join('')}
+        ${p.walls ? '🧱wall×' + p.walls + ' ' : ''}${p.bonus ? '✨+' + p.bonus : ''}</div></div>`).join('');
+
+  const seat = seated() && S.hand;
+  for (const id of ['mine', 'impBox', 'progBox']) $(id).classList.toggle('hidden', !seat);
+  if (seat) {
+    // One card per type; the red badge is how many you hold, and 2+/3+ cards show a stacked edge
+    $('hand').innerHTML = S.hand.map((n, i) => `<div class="rc ${i > 4 ? 'com' : ''} ${n ? '' : 'zero'} ${n > 2 ? 's3' : n > 1 ? 's2' : ''}" title="${RES[i]} (bank rate ${S.rates[i]}:1)">
+        <div class="art" style="background:radial-gradient(circle at 50% 40%,${CARD_GRAD[i][0]},${CARD_GRAD[i][1]})">${EM[i]}</div>
+        <div class="nm">${RES[i]}</div><span class="n">${n}</span></div>`).join('');
+    const cards = total(S.hand);
+    $('vpLine').innerHTML = `Points: ${S.myVp} ★ / 13<br><span style="font-size:11px;color:${cards > S.limit ? '#ff8a80' : '#aab3ae'}">Hand ${cards}/${S.limit}</span>`;
+    // dice: red + yellow (the number) and the event die (ship or a coloured city gate)
+    const face = n => String.fromCharCode(0x267F + n);
+    const ev = S.dice[2], evHtml = S.dice[0] ? (ev < 3 ? `<div class="die ev" style="background:#222" title="Barbarian ship">⛵</div>`
+      : `<div class="die ev" style="background:${ev === 5 ? TCOL[0] : ev === 4 ? TCOL[1] : TCOL[2]}" title="${['', '', '', 'Science', 'Politics', 'Trade'][ev]} gate">🏰</div>`) : '';
+    $('dice').innerHTML = S.dice[0] ? `<div class="die red">${face(S.dice[0])}</div><div class="die yel">${face(S.dice[1])}</div>${evHtml}` : '';
+    drawImprovements(); drawProgress();
+  }
+  drawKnightPanel();
+
+  // action buttons
+  const main = mainPhase() && !S.freeRoads && !S.freeKnights;
+  $('actions').classList.toggle('hidden', !seated() || S.ph !== PH.PLAY);
+  $('rollBtn').disabled = !(myTurn() && S.ph === PH.PLAY && S.sub === SUB.ROLL);
+  $('roadBtn').disabled = !(main && S.canRoad.length);
+  $('settleBtn').disabled = !(main && S.canSettle.length);
+  $('cityBtn').disabled = !(main && S.canCity.length);
+  $('knightBtn').disabled = !((main || (mainPhase() && S.freeKnights)) && S.canKnight.length);
+  $('wallBtn').disabled = !(main && S.canWall.length);
+  $('bankBtn').disabled = !main;
+  $('tradeBtn').disabled = !main;
+  $('endBtn').disabled = !mainPhase();
+  for (const [k, b] of [['road', 'roadBtn'], ['settle', 'settleBtn'], ['city', 'cityBtn'], ['knight', 'knightBtn'], ['wall', 'wallBtn']]) $(b).classList.toggle('on', mode === k);
+
+  // active trade offer
+  const ob = $('offerBox');
+  ob.classList.toggle('hidden', !S.offer);
+  if (S.offer) {
+    const o = S.offer, from = S.players[o.from].name, mineOffer = o.from === S.you;
+    ob.innerHTML = `<b>${esc(from)}</b> offers ${chips(o.give)} for ${chips(o.get)}
+      <div class="row">${mineOffer ? '<button class="alt" id="cancelOffer">Cancel offer</button>'
+        : seated() ? `<button id="acceptOffer" ${hasRes(o.get) ? '' : 'disabled'}>Accept</button>` : ''}</div>`;
+    if ($('cancelOffer')) $('cancelOffer').onclick = () => send({t: 'cancel'});
+    if ($('acceptOffer')) $('acceptOffer').onclick = () => send({t: 'accept'});
+  }
+
+  // log and chat
+  const lg = $('log'), atEnd = lg.scrollHeight - lg.scrollTop - lg.clientHeight < 30;
+  lg.innerHTML = S.log.map(esc).join('<br>'); if (atEnd) lg.scrollTop = lg.scrollHeight;
+  $('chatBox').classList.toggle('hidden', !S.chat);
+  if (S.chat) { const el = $('chatLog'); el.innerHTML = S.chat.map(c => `<div><b>${esc(c.n)}:</b> ${esc(c.m)}</div>`).join(''); el.scrollTop = el.scrollHeight; }
+}
+
+// Three improvement tracks: filled boxes show the level; the button pays (level+1) commodities of the track's kind
+function drawImprovements() {
+  $('imps').innerHTML = S.improve.map((t, i) => `<div class="trk">
+      <span class="tn" style="color:${TCOL[i]}">${TNAME[i]}</span>
+      <span class="lv">${[1, 2, 3, 4, 5].map(l => `<i class="${l <= t.lvl ? 'f' : ''}" style="${l <= t.lvl ? 'background:' + TCOL[i] : ''}" title="${l === 3 ? TABIL[i] : l >= 4 ? 'Metropolis' : ''}">${l === 3 ? '<small style="font-size:9px;display:block;text-align:center;line-height:12px">★</small>' : ''}</i>`).join('')}</span>
+      <button class="sm" data-t="${i}" ${t.can ? '' : 'disabled'}>${t.lvl >= 5 ? 'Max' : 'Level ' + (t.lvl + 1) + ' · ' + t.cost + EM[5 + i]}</button></div>`).join('')
+    + `<div style="font-size:10px;color:#a79f86">Level 3: ability (T: commodities 2:1, P: mighty knights, S: aqueduct). Level 4+: Metropolis (+2 VP, stolen by a higher level)${S.metroOwner.includes(S.you) ? ' - <b style="color:#ffd76a">you own one!</b>' : ''}.</div>`;
+  $('imps').querySelectorAll('button[data-t]').forEach(b => b.onclick = () => send({t: 'improve', track: +b.dataset.t}));
+}
+
+// Progress cards: parchment cards tinted by deck; playable ones glow and open the right parameter dialog
+function drawProgress() {
+  const counts = {};
+  S.prog.forEach(id => counts[id] = (counts[id] || 0) + 1);
+  const canMain = mainPhase() && !S.freeRoads && !S.freeKnights, canRoll = myTurn() && S.ph === PH.PLAY && S.sub === SUB.ROLL;
+  const keys = Object.keys(counts).map(Number);
+  $('progs').innerHTML = keys.length ? keys.map(id => {
+    const c = geo.cards[id], ok = id === 13 ? canRoll : canMain;
+    return `<div class="dc d${c.d} ${ok ? 'play' : 'off'}" ${ok ? `data-card="${id}"` : ''} title="${esc(c.t)}"><span class="ic">${['🪙', '🏛️', '🔬'][c.d]}</span>
+      <span class="tt">${esc(c.n)}</span><span class="ds">${esc(c.t)}</span>${counts[id] > 1 ? `<span class="q">${counts[id]}</span>` : ''}</div>`;
+  }).join('') : '<span style="font-size:12px;color:#a79f86">None yet. Improve a track, then roll its city-gate colour on the event die (needs red die ≤ level+1). Max 4 cards.</span>';
+  $('progs').querySelectorAll('[data-card]').forEach(b => b.onclick = () => {
+    const id = +b.dataset.card, c = geo.cards[id];
+    if (c.k === 'none') send({t: 'pc', card: id});
+    else if (c.k === 'hex') { pcHex = id; mode = null; drawBoard(); toast('Click a highlighted hex'); }
+    else { pc = {card: id, kind: c.k, a: -1, b: -1}; localOv = 'pc'; drawOverlay(); }
+  });
+}
+
+// Knight panel: appears when one of your knights is selected on the board
+function drawKnightPanel() {
+  const k = S.knights.find(x => x.v === selK && x.o === S.you);
+  $('kBox').classList.toggle('hidden', !k);
+  if (!k) return;
+  $('kpanel').innerHTML = `<b>${KNAME[k.l]} knight</b> - ${k.a ? (k.f ? 'active (just activated)' : 'active') : 'inactive'}
+    <div class="row" style="justify-content:flex-start">
+      <button class="sm" id="kAct" ${k.ac ? '' : 'disabled'}>Activate <small class="cost">🌾</small></button>
+      <button class="sm" id="kUp" ${k.up ? '' : 'disabled'}>Promote <small class="cost">🐑⛰️</small></button>
+      <button class="sm" id="kCh" ${k.ch ? '' : 'disabled'}>Chase robber</button></div>
+    <div style="font-size:11px;color:#a79f86">${k.mv.length ? 'Click a pulsing spot on the board to move (the knight then becomes inactive).' : 'Only active knights (not activated this turn) can move or chase the robber.'}${k.l === 2 && S.players[S.you].imp[1] < 3 ? ' Mighty needs Politics level 3.' : ''}</div>`;
+  $('kAct').onclick = () => send({t: 'kact', v: k.v});
+  $('kUp').onclick = () => send({t: 'kup', v: k.v});
+  $('kCh').onclick = () => send({t: 'kchase', v: k.v});
+}
+
+// ---------------------------------------------------------------- overlays
+function showOv(html) { $('obox').innerHTML = html; $('overlay').classList.remove('hidden'); }
+function hideOv() { $('overlay').classList.add('hidden'); }
+const cardBtns = (sel, attr, from = 0, to = 8) => RES.slice(from, to).map((r, j) => `<button class="rbtn ${sel === from + j ? 'sel' : ''}" ${attr}="${from + j}" title="${r}">${EM[from + j]}</button>`).join('');
+
+// Counter row used by the discard and trade dialogs: [-] n [+] per card type
+function counterRow(i, val, name) {
+  return `<div class="cnt"><span class="lbl">${EM[i]} ${RES[i]}</span><button class="alt" data-${name}="-1" data-i="${i}">−</button><b>${val}</b><button class="alt" data-${name}="1" data-i="${i}">+</button></div>`;
+}
+
+// Priority: forced server overlays (lobby, game over, discard) beat the local dialogs
+function drawOverlay() {
+  if (S.ph === PH.LOBBY) {
+    showOv(`<h2>Waiting room</h2><p>${S.players.filter(p => p.on).length}/4 seated. Empty seats are filled by bots when you start.</p>
+      <div class="row">${seated() ? '<button class="gold" id="startBtn">Start game</button>' : '<button id="sitBtn">Take a seat</button>'}<button class="alt" id="lv">Leave</button></div>`);
+    if ($('startBtn')) $('startBtn').onclick = () => send({t: 'start'});
+    if ($('sitBtn')) $('sitBtn').onclick = () => send({t: 'sit'});
+    $('lv').onclick = () => ws && ws.close();
+    return;
+  }
+  if (S.ph === PH.OVER) {
+    const won = S.winner === S.you;
+    showOv(`<h2>${won ? 'You win! 🏆' : esc(S.players[S.winner].name) + ' wins'}</h2><p>Final score: ${S.players[S.winner].vp} ★</p>
+      <div class="row">${seated() ? '<button class="gold" id="again">Play again</button>' : ''}<button class="alt" id="lv">Leave</button></div>`);
+    if ($('again')) $('again').onclick = () => send({t: 'again'});
+    $('lv').onclick = () => ws && ws.close();
+    return;
+  }
+  if (S.discardNeed > 0) {
+    // keep the picks valid if the hand changed since the last render
+    dsc = dsc.map((n, i) => Math.min(n, S.hand[i]));
+    const picked = total(dsc);
+    showOv(`<h2>Too many cards!</h2><p>A 7 was rolled and you hold more than ${S.limit}. Discard ${S.discardNeed} cards (${picked} chosen).</p>
+      ${S.hand.map((n, i) => n ? counterRow(i, dsc[i], 'd') : '').join('')}
+      <div class="row"><button id="dok" ${picked === S.discardNeed ? '' : 'disabled'}>Discard</button></div>`);
+    $('obox').querySelectorAll('[data-d]').forEach(b => b.onclick = () => {
+      const i = +b.dataset.i, v = dsc[i] + +b.dataset.d;
+      if (v >= 0 && v <= S.hand[i] && total(dsc) + +b.dataset.d <= S.discardNeed) dsc[i] = v;
+      drawOverlay();
+    });
+    $('dok').onclick = () => { send({t: 'discard', cards: dsc}); dsc = Array(8).fill(0); };
+    return;
+  }
+  dsc = Array(8).fill(0);
+
+  if (localOv === 'bank') {
+    const rate = bank.give >= 0 ? S.rates[bank.give] : null;
+    showOv(`<h2>Bank trade</h2><p>Give <b>${rate ?? '4 / 3 / 2'}</b> of one card for 1 of another (commodities are 4:1, 2:1 with Trade level 3).</p>
+      <div>Give:</div><div>${cardBtns(bank.give, 'data-g')}</div><div>Get:</div><div>${cardBtns(bank.get, 'data-r')}</div>
+      <div class="row"><button id="bok" ${rate && bank.get >= 0 && bank.get !== bank.give && S.hand[bank.give] >= rate ? '' : 'disabled'}>Trade</button><button class="alt" id="bcancel">Close</button></div>`);
+    $('obox').querySelectorAll('[data-g]').forEach(b => b.onclick = () => { bank.give = +b.dataset.g; drawOverlay(); });
+    $('obox').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { bank.get = +b.dataset.r; drawOverlay(); });
+    $('bok').onclick = () => { send({t: 'bank', give: bank.give, get: bank.get}); };
+    $('bcancel').onclick = () => { localOv = null; drawOverlay(); };
+    return;
+  }
+  if (localOv === 'trade') {
+    const ok = total(trade.give) > 0 && total(trade.get) > 0 && trade.give.every((n, i) => !(n && trade.get[i]));
+    showOv(`<h2>Offer a trade</h2><p>Other players (and bots) can accept it.</p>
+      <b>You give</b>${trade.give.map((n, i) => counterRow(i, n, 'tg')).join('')}
+      <b>You get</b>${trade.get.map((n, i) => counterRow(i, n, 'tr')).join('')}
+      <div class="row"><button id="tok" ${ok ? '' : 'disabled'}>Send offer</button><button class="alt" id="tcancel">Close</button></div>`);
+    const bind = (name, arr, limit) => $('obox').querySelectorAll(`[data-${name}]`).forEach(b => b.onclick = () => {
+      const i = +b.dataset.i, v = arr[i] + +b.dataset[name];
+      if (v >= 0 && v <= limit(i)) arr[i] = v;
+      drawOverlay();
+    });
+    bind('tg', trade.give, i => S.hand[i]); bind('tr', trade.get, () => 9);
+    $('tok').onclick = () => { send({t: 'offer', give: trade.give, get: trade.get}); localOv = null; trade = {give: Array(8).fill(0), get: Array(8).fill(0)}; drawOverlay(); };
+    $('tcancel').onclick = () => { localOv = null; drawOverlay(); };
+    return;
+  }
+  if (localOv === 'pc' && pc) {
+    // parameter dialog for a progress card: resource, commodity, opponent or two dice values
+    const c = geo.cards[pc.card];
+    let body = '';
+    if (pc.kind === 'res') body = cardBtns(pc.a, 'data-pa', 0, 5);
+    else if (pc.kind === 'com') body = cardBtns(pc.a, 'data-pa', 5, 8);
+    else if (pc.kind === 'player') body = S.players.map((p, i) => i !== S.you && p.on ? `<button class="rbtn ${pc.a === i ? 'sel' : ''}" style="font-size:14px" data-pa="${i}">${esc(p.name)}</button>` : '').join('');
+    else if (pc.kind === 'dice') body = `<div>Red die</div>${[1, 2, 3, 4, 5, 6].map(n => `<button class="rbtn ${pc.a === n ? 'sel' : ''}" data-pa="${n}">${n}</button>`).join('')}
+        <div>Yellow die</div>${[1, 2, 3, 4, 5, 6].map(n => `<button class="rbtn ${pc.b === n ? 'sel' : ''}" data-pb="${n}">${n}</button>`).join('')}`;
+    const ready = pc.a >= 0 && (pc.kind !== 'dice' || pc.b >= 0);
+    showOv(`<h2>${esc(c.n)}</h2><p>${esc(c.t)}</p>${body}<div class="row"><button id="pcok" ${ready ? '' : 'disabled'}>Play card</button><button class="alt" id="pccancel">Cancel</button></div>`);
+    $('obox').querySelectorAll('[data-pa]').forEach(b => b.onclick = () => { pc.a = +b.dataset.pa; drawOverlay(); });
+    $('obox').querySelectorAll('[data-pb]').forEach(b => b.onclick = () => { pc.b = +b.dataset.pb; drawOverlay(); });
+    $('pcok').onclick = () => { send({t: 'pc', card: pc.card, a: pc.a, b: pc.b}); pc = null; localOv = null; drawOverlay(); };
+    $('pccancel').onclick = () => { pc = null; localOv = null; drawOverlay(); };
+    return;
+  }
+  hideOv();
+}
+
+// ---------------------------------------------------------------- buttons
+// Build tools toggle an "armed" mode; the board then highlights where that piece can go
+function arm(k) { mode = mode === k ? null : k; selK = -1; if (S) drawBoard(), drawPanel(); }
+$('rollBtn').onclick = () => send({t: 'roll'});
+$('roadBtn').onclick = () => arm('road');
+$('settleBtn').onclick = () => arm('settle');
+$('cityBtn').onclick = () => arm('city');
+$('knightBtn').onclick = () => arm('knight');
+$('wallBtn').onclick = () => arm('wall');
+$('bankBtn').onclick = () => { bank = {give: -1, get: -1}; localOv = 'bank'; drawOverlay(); };
+$('tradeBtn').onclick = () => { localOv = 'trade'; drawOverlay(); };
+$('endBtn').onclick = () => { mode = null; selK = -1; send({t: 'end'}); };
+$('leaveBtn').onclick = () => { if (!S || !playing() || !seated() || confirm('Leave the game? A bot will take your seat.')) ws && ws.close(); };
+$('chatIn').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.value.trim()) { send({t: 'chat', m: e.target.value}); e.target.value = ''; }
+});
+</script>
+</body>
+</html>
