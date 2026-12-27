@@ -283,7 +283,8 @@ function drawBoard() {
   let h = `<defs>
     <linearGradient id="ocean" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f8cc0"/><stop offset="1" stop-color="#1b5f8c"/></linearGradient>
     <pattern id="waves" width="46" height="22" patternUnits="userSpaceOnUse"><path d="M0 11 Q11.5 0 23 11 T46 11" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="2"/></pattern>
-    <filter id="sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="1.5" dy="2.5" stdDeviation="1.8" flood-opacity=".55"/></filter>
+    <!-- userSpaceOnUse: with the default bounding-box region a perfectly vertical road (zero width) would be clipped away and vanish -->
+    <filter id="sh" filterUnits="userSpaceOnUse" x="-3000" y="-3000" width="6000" height="6000"><feDropShadow dx="1.5" dy="2.5" stdDeviation="1.8" flood-opacity=".55"/></filter>
     ${TERRAIN_GRAD.map((g, k) => `<radialGradient id="tg${k}" cx=".5" cy=".45" r=".7"><stop offset="0" stop-color="${g[0]}"/><stop offset="1" stop-color="${g[1]}"/></radialGradient>`).join('')}
     ${geo.hexes.map((hx, i) => `<clipPath id="hc${i}"><polygon points="${poly(hx)}"/></clipPath>`).join('')}
   </defs>
@@ -317,7 +318,7 @@ function drawBoard() {
           <polygon points="${lx},${ly - 17} ${lx},${ly + 2} ${lx + 13},${ly + 2}" fill="#fbf7ec" stroke="#888" stroke-width="1"/>
           <rect x="${lx - 1}" y="${ly - 17}" width="2" height="20" fill="#4a2d12"/></g>
           <rect x="${lx - 19}" y="${ly + 13}" width="38" height="14" rx="7" fill="#f3e6c4" stroke="#7a6a40" stroke-width="1.5"/>
-          <text x="${lx}" y="${ly + 24}" font-size="10" font-weight="700" text-anchor="middle" fill="#222">${t === 5 ? '3:1 ?' : '2:1 ' + EM[t]}</text>`;
+          <text x="${lx}" y="${ly + 24}" font-size="10" font-weight="700" text-anchor="middle" fill="#222">${t === 5 ? '3:1' : '2:1 ' + EM[t]}</text>`;
   });
 
   // 3. roads: wooden bars (dark outline, player colour, light top edge), shortened so corners stay visible
