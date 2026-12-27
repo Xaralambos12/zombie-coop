@@ -177,6 +177,33 @@ app.Map("/ws/catan-ep", async ctx =>
     finally { cts.Cancel(); }
 });
 
+// ---- Catan: Traders & Barbarians (separate game): 3 shared tables + private solo tables ----
+// The scenario (fishermen/rivers/caravans/barbarians/traders) is chosen by the client: solo sends it in its join
+// message, shared tables let the first seated player pick it in the waiting room.
+var tbTables = Enumerable.Range(0, 3).Select(_ => new CatanTB.TradersBarbariansTable(solo: false)).ToArray();
+foreach (var t in tbTables) _ = t.RunAsync(app.Lifetime.ApplicationStopping);
+
+app.MapGet("/api/catan-tb/tables", () => Results.Json(tbTables.Select((t, i) => t.Info(i + 1))));
+
+app.Map("/ws/catan-tb", async ctx =>
+{
+    if (!ctx.WebSockets.IsWebSocketRequest) { ctx.Response.StatusCode = 400; return; }
+    bool solo = ctx.Request.Query["mode"] == "solo";
+    using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
+    if (!solo)
+    {
+        int.TryParse(ctx.Request.Query["table"], out int no);
+        await tbTables[Math.Clamp(no, 1, tbTables.Length) - 1].HandleClientAsync(ws, ctx.RequestAborted);
+        return;
+    }
+    // Solo: a private table whose bot loop lives only as long as this connection
+    var table = new CatanTB.TradersBarbariansTable(solo: true, scenario: ctx.Request.Query["scenario"]);
+    using var cts = CancellationTokenSource.CreateLinkedTokenSource(app.Lifetime.ApplicationStopping);
+    _ = table.RunAsync(cts.Token);
+    try { await table.HandleClientAsync(ws, ctx.RequestAborted); }
+    finally { cts.Cancel(); }
+});
+
 // ---- Catan: Cities & Knights (separate game): 3 shared tables + private solo tables ----
 var ckTables = Enumerable.Range(0, 3).Select(_ => new CatanCK.CitiesKnightsTable(solo: false)).ToArray();
 foreach (var t in ckTables) _ = t.RunAsync(app.Lifetime.ApplicationStopping);
