@@ -12,6 +12,12 @@ if (args.Length >= 1 && args[0] == "--tichu-sim")
     return;
 }
 
+if (args.Length >= 1 && args[0] == "--chess-test")
+{
+    ChessGame.ChessSelfTest.Run();
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 // Hosting platforms provide the port via PORT; locally we default to 5000
 var port = Environment.GetEnvironmentVariable("PORT") ?? "5000";
@@ -70,6 +76,51 @@ app.Map("/ws/tichu", async ctx =>
         return;
     }
     var table = new TichuTable(solo: true);
+    using var cts = CancellationTokenSource.CreateLinkedTokenSource(app.Lifetime.ApplicationStopping);
+    _ = table.RunAsync(cts.Token);
+    try { await table.HandleClientAsync(ws, ctx.RequestAborted); }
+    finally { cts.Cancel(); }
+});
+
+// ---- Chess: three shared tables (2 players + spectators), plus private solo tables vs the computer ----
+var chessTables = Enumerable.Range(0, 3).Select(_ => new ChessGame.ChessTable(solo: false)).ToArray();
+
+app.MapGet("/api/chess/tables", () => Results.Json(chessTables.Select((t, i) => t.Info(i + 1))));
+
+app.Map("/ws/chess", async ctx =>
+{
+    if (!ctx.WebSockets.IsWebSocketRequest) { ctx.Response.StatusCode = 400; return; }
+    bool solo = ctx.Request.Query["mode"] == "solo";
+    using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
+    if (!solo)
+    {
+        int.TryParse(ctx.Request.Query["table"], out int no);
+        await chessTables[Math.Clamp(no, 1, chessTables.Length) - 1].HandleClientAsync(ws, ctx.RequestAborted);
+        return;
+    }
+    await new ChessGame.ChessTable(solo: true).HandleClientAsync(ws, ctx.RequestAborted);
+});
+
+// ---- Catan: three shared tables (humans + bots fill the 4 seats), plus private solo tables (you + 3 bots) ----
+var catanTables = Enumerable.Range(0, 3).Select(_ => new CatanGame.CatanTable(solo: false)).ToArray();
+// Each table runs its own bot/timer loop for as long as the server is up
+foreach (var t in catanTables) _ = t.RunAsync(app.Lifetime.ApplicationStopping);
+
+app.MapGet("/api/catan/tables", () => Results.Json(catanTables.Select((t, i) => t.Info(i + 1))));
+
+app.Map("/ws/catan", async ctx =>
+{
+    if (!ctx.WebSockets.IsWebSocketRequest) { ctx.Response.StatusCode = 400; return; }
+    bool solo = ctx.Request.Query["mode"] == "solo";
+    using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
+    if (!solo)
+    {
+        int.TryParse(ctx.Request.Query["table"], out int no);
+        await catanTables[Math.Clamp(no, 1, catanTables.Length) - 1].HandleClientAsync(ws, ctx.RequestAborted);
+        return;
+    }
+    // Solo: a private table whose bot loop lives only as long as this connection
+    var table = new CatanGame.CatanTable(solo: true);
     using var cts = CancellationTokenSource.CreateLinkedTokenSource(app.Lifetime.ApplicationStopping);
     _ = table.RunAsync(cts.Token);
     try { await table.HandleClientAsync(ws, ctx.RequestAborted); }
