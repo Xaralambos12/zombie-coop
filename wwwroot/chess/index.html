@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chess</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%;background:#0e1014;color:#eee;font-family:Segoe UI,Arial,sans-serif;-webkit-user-select:none;user-select:none}
+  body{background:radial-gradient(ellipse at 50% 0%,#2a2f3d 0%,#0e1014 70%);min-height:100vh}
+  button,input,select{font:inherit;border:0;border-radius:8px;padding:9px 16px}
+  button{background:#3a8f4a;color:#fff;cursor:pointer;font-weight:600}
+  button:hover:not(:disabled){background:#46a858}
+  button:disabled{opacity:.35;cursor:not-allowed}
+  button.alt{background:#4a525c} button.alt:hover:not(:disabled){background:#5d6772}
+  button.gold{background:#c98a14} button.gold:hover:not(:disabled){background:#e0a02a}
+  button.red{background:#b8443c} button.red:hover:not(:disabled){background:#d2564d}
+  button.on{outline:2px solid #ffd76a}
+  input,select{background:#1c222b;color:#fff;border:1px solid #3a4452;-webkit-user-select:text;user-select:text}
+  #hubLink{position:fixed;top:10px;left:10px;z-index:30;color:#9f9;text-decoration:none;font-size:14px;background:rgba(0,0,0,.5);padding:6px 10px;border-radius:6px}
+  .hidden{display:none!important}
+
+  #menu{max-width:640px;margin:0 auto;padding:70px 18px 40px;text-align:center}
+  #menu h1{font-size:clamp(36px,8vw,64px);margin:0;background:linear-gradient(90deg,#e9e9e9,#9bb0d6);-webkit-background-clip:text;background-clip:text;color:transparent}
+  #menu p{color:#8a919c}
+  #nameIn{width:min(280px,80%);text-align:center;font-size:18px}
+  .card{background:rgba(0,0,0,.35);border:1px solid #2d3a47;border-radius:14px;padding:14px 18px;margin:16px 0}
+  .card h3{margin:0 0 8px;color:#ffd76a}
+  .tbl{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#18202a;border:1px solid #2d3a47;border-radius:12px;padding:10px 16px;margin:8px 0;text-align:left}
+  .tbl b{color:#ffd76a} .tbl small{color:#8a919c;display:block}
+  .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;align-items:center;margin:8px 0}
+
+  #game{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px;padding:46px 14px 14px;max-width:1100px;margin:0 auto}
+  #left{display:flex;flex-direction:column;gap:6px;min-width:0}
+  .pbar{display:flex;align-items:center;gap:10px;background:rgba(0,0,0,.35);border:2px solid transparent;border-radius:10px;padding:6px 12px;min-height:44px}
+  .pbar.turn{border-color:#ffd76a}
+  .pbar .sw{width:16px;height:16px;border-radius:50%;border:2px solid #888;flex:none}
+  .pbar .nm{font-weight:700} .pbar .cap{font-size:18px;letter-spacing:-2px;color:#bbb;flex:1;overflow:hidden;white-space:nowrap}
+  .pbar .adv{font-size:13px;color:#8fd49b}
+  #bdwrap{width:min(100%,calc(100vh - 190px));margin:0 auto;min-width:260px}
+  #bd{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1/1;border:4px solid #3a2a1a;border-radius:6px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+  .sq{position:relative;display:flex;align-items:center;justify-content:center;cursor:pointer;container-type:size}
+  .sq.l{background:#f0d9b5} .sq.d{background:#b58863}
+  .sq.last.l{background:#f7ec86} .sq.last.d{background:#dac34a}
+  .sq.sel{background:#7fd68a!important}
+  .sq.chk{background:radial-gradient(circle,#ff3b3b 0%,#e03a3a 35%,transparent 75%),var(--bg)}
+  .sq.l.chk{--bg:#f0d9b5} .sq.d.chk{--bg:#b58863}
+  .sq .pc{font-size:82cqh;line-height:1;pointer-events:none;font-family:"Segoe UI Symbol","Noto Sans Symbols 2","Apple Symbols",sans-serif}
+  .pc.w{color:#fff;text-shadow:0 0 2px #000,0 0 2px #000,0 1px 2px #000,0 0 6px rgba(0,0,0,.6)}
+  .pc.b{color:#161616;text-shadow:0 0 2px #fff,0 0 1px #fff}
+  .sq .dot{position:absolute;width:30%;height:30%;border-radius:50%;background:rgba(20,90,30,.45);pointer-events:none}
+  .sq .ring{position:absolute;inset:4%;border-radius:50%;border:5px solid rgba(20,90,30,.5);pointer-events:none}
+  .sq .co{position:absolute;font-size:11px;font-weight:700;opacity:.75;pointer-events:none}
+  .sq.l .co{color:#b58863} .sq.d .co{color:#f0d9b5} .co.f{right:3px;bottom:1px} .co.r{left:3px;top:1px}
+  #status{text-align:center;font-size:15px;min-height:22px;color:#dfe6ef}
+  #side{display:flex;flex-direction:column;gap:10px;background:rgba(0,0,0,.35);border-radius:14px;padding:12px;max-height:calc(100vh - 60px);position:sticky;top:46px}
+  #moves{flex:1;min-height:120px;overflow-y:auto;font-size:14px;display:grid;grid-template-columns:34px 1fr 1fr;gap:2px 6px;align-content:start;font-variant-numeric:tabular-nums;-webkit-user-select:text;user-select:text}
+  #moves .n{color:#778} #moves .m{padding:1px 6px;border-radius:4px} #moves .m.cur{background:#3a4a62}
+  #chatBox{display:flex;flex-direction:column;gap:6px} #chatLog{max-height:130px;overflow-y:auto;font-size:13px;-webkit-user-select:text;user-select:text}
+  #chatLog b{color:#ffd76a} #chatIn{width:100%;font-size:14px;padding:7px 10px}
+
+  .ov{position:fixed;inset:0;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;z-index:50;padding:14px}
+  .box{background:#1a222b;border:2px solid #3a4a58;border-radius:16px;padding:20px 26px;max-width:min(460px,94vw);text-align:center}
+  .box h2{margin:0 0 8px;color:#ffd76a} .box p{color:#aab3ae;margin:6px 0 14px}
+  .promo{display:flex;gap:10px;justify-content:center;margin-top:12px}
+  .promo .sq{width:72px;height:72px;background:#f0d9b5;border-radius:10px}
+  #toast{position:fixed;left:50%;top:56px;transform:translateX(-50%);background:#b8443c;color:#fff;padding:9px 18px;border-radius:10px;z-index:80;font-size:14px;pointer-events:none;opacity:0;transition:opacity .25s}
+  #toast.on{opacity:1}
+  @media (max-width:860px){#game{grid-template-columns:1fr} #side{position:static;max-height:none} #bdwrap{width:100%}}
+</style>
+</head>
+<body>
+<a id="hubLink" href="/">&larr; Games</a>
+<div id="toast"></div>
+
+<div id="menu">
+  <h1>Chess</h1>
+  <p>Play the computer, or challenge a friend at a table.</p>
+  <input id="nameIn" maxlength="12" placeholder="Your name">
+
+  <div class="card">
+    <h3>Play the computer</h3>
+    <div class="row" id="colorRow">
+      <button class="alt" data-c="w">White</button><button class="alt on" data-c="r">Random</button><button class="alt" data-c="b">Black</button>
+    </div>
+    <div class="row">
+      <label style="color:#8a919c">Strength</label>
+      <select id="level"><option value="1">Beginner</option><option value="2">Casual</option><option value="3" selected>Strong</option><option value="4">Expert (slow)</option></select>
+      <button class="gold" id="soloBtn">Start game</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Play a friend</h3>
+    <p style="margin:0 0 6px;font-size:13px">Both of you join the same table. A third person can join to watch.</p>
+    <div id="tables"></div>
+  </div>
+</div>
+
+<div id="game" class="hidden">
+  <div id="left">
+    <div class="pbar" id="topBar"></div>
+    <div id="bdwrap"><div id="bd"></div></div>
+    <div class="pbar" id="botBar"></div>
+    <div id="status"></div>
+  </div>
+  <div id="side">
+    <div class="row" style="margin:0">
+      <button class="alt" id="flipBtn">Flip board</button>
+      <button class="alt" id="drawBtn">Offer draw</button>
+      <button class="red" id="resignBtn">Resign</button>
+      <button class="alt" id="leaveBtn">Leave</button>
+    </div>
+    <div id="moves"></div>
+    <div id="chatBox" class="hidden"><div id="chatLog"></div><input id="chatIn" maxlength="120" placeholder="Chat - press Enter"></div>
+  </div>
+</div>
+
+<div id="overlay" class="ov hidden"><div class="box" id="obox"></div></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const GLYPH = ['', '♟︎', '♞', '♝', '♜', '♛', '♚'];
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let ws = null, S = null, sel = -1, flip = false, color = 'r', dismissedFor = -1, lastPh = -1;
+
+const send = o => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2600); }
+
+// ---------------- menu ----------------
+$('nameIn').value = localStorage.getItem('chessName') || '';
+document.querySelectorAll('#colorRow button').forEach(b => b.onclick = () => {
+  color = b.dataset.c;
+  document.querySelectorAll('#colorRow button').forEach(x => x.classList.toggle('on', x === b));
+});
+$('soloBtn').onclick = () => connect('solo');
+
+async function loadTables() {
+  try {
+    const rows = await (await fetch('/api/chess/tables')).json();
+    $('tables').innerHTML = rows.map(r => `
+      <div class="tbl"><div><b>Table ${r.id}</b> &middot; ${r.players}/2 players${r.spectators ? ' &middot; ' + r.spectators + ' watching' : ''}
+        <small>${esc(r.state)}${r.names.length ? ' &middot; ' + r.names.map(esc).join(' vs ') : ''}</small></div>
+        <button data-t="${r.id}">${r.players >= 2 ? 'Watch' : 'Join'}</button></div>`).join('');
+    $('tables').querySelectorAll('button').forEach(b => b.onclick = () => connect('table', b.dataset.t));
+  } catch {}
+}
+loadTables(); setInterval(() => { if (!ws) loadTables(); }, 4000);
+
+function connect(mode, table) {
+  const name = $('nameIn').value.trim() || 'Player';
+  localStorage.setItem('chessName', name);
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/chess?mode=' + mode + (table ? '&table=' + table : ''));
+  ws.onopen = () => send({t: 'join', name, color, level: +$('level').value});
+  ws.onmessage = ev => {
+    const m = JSON.parse(ev.data);
+    if (m.t === 'st') {
+      if (m.ph !== lastPh) { dismissedFor = -1; lastPh = m.ph; }
+      S = m; sel = (S.legal.some(x => Math.floor(x / 64) === sel)) ? sel : -1;
+      $('menu').classList.add('hidden'); $('game').classList.remove('hidden'); render();
+    } else if (m.t === 'err') toast(m.m);
+  };
+  ws.onclose = () => { ws = null; S = null; sel = -1; lastPh = -1; hideOv(); $('game').classList.add('hidden'); $('menu').classList.remove('hidden'); loadTables(); };
+}
+
+// ---------------- rendering ----------------
+const blackBottom = () => (S.you === 1) !== flip;
+const mySide = () => S.you;   // 0 white, 1 black, 2 spectator
+const sqName = s => String.fromCharCode(97 + (s & 7)) + ((s >> 3) + 1);
+
+function render() {
+  const bb = blackBottom();
+  const legal = new Set(S.legal);
+  let h = '';
+  for (let i = 0; i < 64; i++) {
+    const rank = bb ? i >> 3 : 7 - (i >> 3), file = bb ? 7 - (i & 7) : (i & 7);
+    const sq = rank * 8 + file, pc = S.board[sq];
+    let cls = 'sq ' + ((rank + file) % 2 === 0 ? 'd' : 'l');
+    if (S.last && (S.last[0] === sq || S.last[1] === sq)) cls += ' last';
+    if (sq === sel) cls += ' sel';
+    if (sq === S.check) cls += ' chk';
+    let inner = '';
+    if (sel >= 0 && legal.has(sel * 64 + sq)) inner += pc ? '<span class="ring"></span>' : '<span class="dot"></span>';
+    if (pc) inner += `<span class="pc ${pc > 0 ? 'w' : 'b'}">${GLYPH[Math.abs(pc)]}</span>`;
+    if ((i & 7) === 0) inner += `<span class="co r">${rank + 1}</span>`;
+    if (i >> 3 === 7) inner += `<span class="co f">${String.fromCharCode(97 + file)}</span>`;
+    h += `<div class="${cls}" data-sq="${sq}">${inner}</div>`;
+  }
+  $('bd').innerHTML = h;
+  $('bd').querySelectorAll('.sq').forEach(el => el.onclick = () => onSquare(+el.dataset.sq));
+
+  // player bars: bottom = you (or white for spectators)
+  const bottom = bb ? 1 : 0, top = 1 - bottom;
+  bar($('botBar'), bottom); bar($('topBar'), top);
+
+  // status
+  let st = '';
+  if (S.ph === 0) st = 'Waiting for an opponent to join…';
+  else if (S.ph === 1) {
+    const mine = S.you === S.turn;
+    const who = S.turn === 0 ? 'White' : 'Black';
+    st = S.you > 1 ? `${who} to move` : mine ? 'Your move' : `${esc(S.players[S.turn].name)} is thinking…`;
+    if (S.check >= 0) st += ' - CHECK';
+    if (S.draw >= 0 && S.draw === S.you) st = 'Draw offered - waiting for your opponent…';
+  } else st = `${esc(S.result)} - ${esc(S.reason)}`;
+  $('status').innerHTML = st;
+
+  // moves
+  let mv = '';
+  for (let i = 0; i < S.moves.length; i += 2) {
+    mv += `<span class="n">${i / 2 + 1}.</span><span class="m ${i === S.moves.length - 1 ? 'cur' : ''}">${esc(S.moves[i])}</span><span class="m ${i + 1 === S.moves.length - 1 ? 'cur' : ''}">${S.moves[i + 1] ? esc(S.moves[i + 1]) : ''}</span>`;
+  }
+  const mvEl = $('moves'); const atEnd = mvEl.scrollHeight - mvEl.scrollTop - mvEl.clientHeight < 50;
+  mvEl.innerHTML = mv; if (atEnd) mvEl.scrollTop = mvEl.scrollHeight;
+
+  // buttons
+  const playing = S.ph === 1 && S.you <= 1;
+  $('drawBtn').disabled = !playing || S.draw === S.you;
+  $('resignBtn').disabled = !playing;
+  $('drawBtn').classList.toggle('hidden', S.you > 1);
+  $('resignBtn').classList.toggle('hidden', S.you > 1);
+
+  // chat (tables only)
+  $('chatBox').classList.toggle('hidden', !S.chat);
+  if (S.chat) {
+    const el = $('chatLog'); const nb = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    el.innerHTML = S.chat.map(c => `<div><b>${esc(c.n)}:</b> ${esc(c.m)}</div>`).join(''); if (nb) el.scrollTop = el.scrollHeight;
+  }
+  overlays();
+}
+
+function bar(el, side) {
+  const p = S.players[side];
+  // captured pieces and material balance from the board
+  const start = {1: 8, 2: 2, 3: 2, 4: 2, 5: 1}, val = {1: 1, 2: 3, 3: 3, 4: 5, 5: 9};
+  const have = {0: {1:0,2:0,3:0,4:0,5:0}, 1: {1:0,2:0,3:0,4:0,5:0}};
+  S.board.forEach(pc => { if (pc && Math.abs(pc) < 6) have[pc > 0 ? 0 : 1][Math.abs(pc)]++; });
+  const other = 1 - side;            // pieces of `other` that `side` has captured
+  let caps = '', mat = [0, 0];
+  for (const t of [5, 4, 3, 2, 1]) {
+    for (let k = 0; k < start[t] - have[other][t]; k++) caps += GLYPH[t];
+    mat[0] += have[0][t] * val[t]; mat[1] += have[1][t] * val[t];
+  }
+  const adv = mat[side] - mat[other];
+  el.className = 'pbar' + (S.ph === 1 && S.turn === side ? ' turn' : '');
+  const label = p.on ? (p.bot ? '\u{1F916} ' : '') + esc(p.name) + (side === S.you ? ' (you)' : '') : '<i style="color:#667">empty</i>';
+  el.innerHTML = `<span class="sw" style="background:${side === 0 ? '#fff' : '#111'}"></span><span class="nm">${label}</span>
+    <span class="cap">${caps}</span><span class="adv">${adv > 0 ? '+' + adv : ''}</span>`;
+}
+
+// ---------------- interaction ----------------
+function onSquare(sq) {
+  if (!S || S.ph !== 1 || S.you > 1) return;
+  const legal = new Set(S.legal);
+  if (sel >= 0 && legal.has(sel * 64 + sq)) { doMove(sel, sq); return; }
+  const pc = S.board[sq];
+  if (pc && (pc > 0) === (S.you === 0) && S.legal.some(x => Math.floor(x / 64) === sq)) sel = sq === sel ? -1 : sq;
+  else sel = -1;
+  render();
+}
+
+function doMove(from, to) {
+  const pc = S.board[from];
+  if (Math.abs(pc) === 1 && ((to >> 3) === 7 || (to >> 3) === 0)) {
+    choosePromotion(S.you, p => { send({t: 'move', from, to, promo: p}); sel = -1; });
+    return;
+  }
+  send({t: 'move', from, to, promo: 0});
+  sel = -1;
+}
+
+let ovLock = false;
+function hideOv() { ovLock = false; $('overlay').classList.add('hidden'); }
+function showOv(html) { $('obox').innerHTML = html; $('overlay').classList.remove('hidden'); }
+
+function choosePromotion(side, done) {
+  ovLock = true;
+  showOv(`<h2>Promote to</h2><div class="promo">${[5, 4, 3, 2].map(t =>
+    `<div class="sq" data-p="${t}"><span class="pc ${side === 0 ? 'w' : 'b'}" style="font-size:56px">${GLYPH[t]}</span></div>`).join('')}</div>
+    <p><a href="#" id="pcancel" style="color:#8fbf9f">cancel</a></p>`);
+  $('obox').querySelectorAll('[data-p]').forEach(el => el.onclick = () => { hideOv(); done(+el.dataset.p); });
+  $('pcancel').onclick = e => { e.preventDefault(); hideOv(); sel = -1; render(); };
+}
+
+function overlays() {
+  if (ovLock) return;
+  if (S.ph === 1 && S.draw >= 0 && S.draw !== S.you && S.you <= 1) {
+    showOv(`<h2>Draw offer</h2><p>${esc(S.players[S.draw].name)} offers a draw.</p>
+      <div class="row"><button id="acc">Accept</button><button class="alt" id="dec">Decline</button></div>`);
+    $('acc').onclick = () => send({t: 'acceptDraw'});
+    $('dec').onclick = () => send({t: 'declineDraw'});
+    return;
+  }
+  if (S.ph === 2 && dismissedFor !== S.ph) {
+    let title = 'Game over';
+    if (S.you <= 1) title = S.result === '1/2-1/2' ? 'Draw' : ((S.result === '1-0') === (S.you === 0)) ? 'You win!' : 'You lose';
+    else title = S.result === '1-0' ? 'White wins' : S.result === '0-1' ? 'Black wins' : 'Draw';
+    const me = S.you <= 1 ? S.players[S.you] : null;
+    const rm = me && me.rematch;
+    showOv(`<h2>${title}</h2><p>${esc(S.reason)}</p>
+      <div class="row">${S.you <= 1 ? `<button class="gold" id="rem" ${rm ? 'disabled' : ''}>${rm ? 'Waiting for opponent…' : 'Rematch (swap colours)'}</button>` : ''}
+      <button class="alt" id="cls">View board</button><button class="alt" id="lv">Leave</button></div>`);
+    if ($('rem')) $('rem').onclick = () => send({t: 'rematch'});
+    $('cls').onclick = () => { dismissedFor = S.ph; hideOv(); };
+    $('lv').onclick = () => ws && ws.close();
+    return;
+  }
+  hideOv();
+}
+
+$('flipBtn').onclick = () => { flip = !flip; if (S) render(); };
+$('drawBtn').onclick = () => { send({t: 'draw'}); toast('Draw offered'); };
+$('resignBtn').onclick = () => { if (confirm('Resign this game?')) send({t: 'resign'}); };
+$('leaveBtn').onclick = () => { if (!S || S.ph !== 1 || S.you > 1 || confirm('Leave the game? You will lose.')) ws && ws.close(); };
+$('chatIn').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.value.trim()) { send({t: 'chat', m: e.target.value}); e.target.value = ''; }
+});
+</script>
+</body>
+</html>
