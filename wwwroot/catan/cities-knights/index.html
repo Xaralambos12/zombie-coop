@@ -35,7 +35,7 @@
   .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;align-items:center;margin:6px 0}
 
   /* ---- game layout: board on the left, control panel on the right ---- */
-  #game{display:grid;grid-template-columns:230px minmax(0,1fr) 360px;gap:12px;padding:44px 12px 12px;max-width:1750px;margin:0 auto}
+  #game{display:grid;grid-template-columns:230px minmax(0,1fr) calc(420px * var(--ui,1));gap:12px;padding:44px 12px 12px;max-width:1750px;margin:0 auto}
   /* wooden frame around the sea, like the box-lid frame of the real board */
   #boardWrap{background:#1b5f8c;border-radius:14px;border:14px solid #7a4a22;padding:0;align-self:start;overflow:auto;max-height:calc(100vh - 56px);
     box-shadow:inset 0 0 0 3px #4a2d12,inset 0 0 18px rgba(0,0,0,.6),0 10px 30px rgba(0,0,0,.6)}
@@ -116,6 +116,19 @@
   #leftCol #log{max-height:calc(100vh - 330px);min-height:140px;font-size:12.5px}
   #leftCol #chatLog{max-height:26vh;min-height:70px}
   @media (max-width:1000px){#game{grid-template-columns:1fr}#boardWrap{order:1}#panel{order:2}#leftCol{order:3;position:static}#leftCol #log{max-height:200px}}
+  /* ---- larger cards, dice, icons and buttons (easier to read) ---- */
+  #status{font-size:19px}
+  .pl{font-size:16px;padding:6px 8px;gap:10px} .pl .sw{width:18px;height:18px} .pl .st{font-size:14px} .pl .vp{font-size:19px}
+  .rc .art{font-size:40px} .rc .nm{font-size:11px;margin-top:4px} .rc{padding:5px;border-radius:11px}
+  .rc .n{min-width:28px;height:28px;border-radius:14px;font-size:16px;top:-9px;right:-9px}
+  .die{width:52px;height:52px;font-size:42px;border-radius:10px}
+  #vpLine{font-size:18px}
+  #actions button{font-size:16px;padding:11px 16px}
+  small.cost{font-size:19px;opacity:.95;letter-spacing:1px}
+  .dc{width:100px;padding:6px} .dc .ic{font-size:36px} .dc .tt{font-size:13px} .dc .ds{font-size:10.5px}
+  #log{font-size:13.5px} #chatLog{font-size:14px}
+  .rbtn{font-size:28px;padding:10px 14px}
+  #panel{zoom:var(--ui,1)}   /* driven by the Size > Cards & icons slider */
 </style>
 </head>
 <body>
@@ -201,7 +214,7 @@ const KNAME = ['', 'Basic', 'Strong', 'Mighty'];
 const SC = 54;                                                        // pixels per board unit
 
 // ---- display size settings (saved per browser): board width multiplier and number-token scale ----
-const SIZE = {board: +(localStorage.getItem('catanBoard') || 1), tok: +(localStorage.getItem('catanTok') || 1.3)};
+const SIZE = {board: +(localStorage.getItem('catanBoard') || 1), tok: +(localStorage.getItem('catanTok') || 1.3), ui: +(localStorage.getItem('catanUi') || 1)};
 // SVG transform that scales a number token around its own centre (x, y)
 const tokScale = (x, y) => `translate(${x} ${y}) scale(${SIZE.tok}) translate(${-x} ${-y})`;
 // Enum values mirrored from the server (CitiesKnightsTable.cs)
@@ -732,6 +745,7 @@ $('chatIn').addEventListener('keydown', e => {
   box.innerHTML = `<div id="szPanel" style="display:none;background:rgba(30,18,8,.92);border:1px solid #8a5a2b;border-radius:10px;padding:10px 12px;margin-bottom:6px;width:210px">
       <label>Board size <b id="szBv"></b><input id="szB" type="range" min="70" max="170" step="5" style="width:100%"></label>
       <label style="display:block;margin-top:8px">Number size <b id="szTv"></b><input id="szT" type="range" min="80" max="200" step="5" style="width:100%"></label>
+      <label style="display:block;margin-top:8px">Cards &amp; icons <b id="szUv"></b><input id="szU" type="range" min="70" max="150" step="5" style="width:100%"></label>
       <button id="szReset" style="margin-top:8px;font:inherit;padding:4px 10px;border:0;border-radius:6px;background:#4a525c;color:#fff;cursor:pointer">Reset</button></div>
     <button id="szBtn" style="font:inherit;font-weight:600;padding:7px 12px;border:0;border-radius:8px;background:rgba(0,0,0,.6);color:#ffd76a;cursor:pointer">🔍 Size</button>`;
   document.body.appendChild(box);
@@ -742,13 +756,16 @@ $('chatIn').addEventListener('keydown', e => {
     document.documentElement.style.setProperty('--bz', SIZE.board);   // the board's width multiplier (see CSS: #board)
     g('szB').value = Math.round(SIZE.board * 100); g('szBv').textContent = Math.round(SIZE.board * 100) + '%';
     g('szT').value = Math.round(SIZE.tok * 100);   g('szTv').textContent = Math.round(SIZE.tok * 100) + '%';
-    if (save) { localStorage.setItem('catanBoard', SIZE.board); localStorage.setItem('catanTok', SIZE.tok); }
+    document.documentElement.style.setProperty('--ui', SIZE.ui);   // scale of the right panel: cards, dice, icons, buttons
+    g('szU').value = Math.round(SIZE.ui * 100);   g('szUv').textContent = Math.round(SIZE.ui * 100) + '%';
+    if (save) { localStorage.setItem('catanBoard', SIZE.board); localStorage.setItem('catanTok', SIZE.tok); localStorage.setItem('catanUi', SIZE.ui); }
     try { if (S && geo) drawBoard(); } catch {}
   }
   g('szBtn').onclick = () => { const p = g('szPanel'); p.style.display = p.style.display === 'none' ? 'block' : 'none'; };
   g('szB').oninput = e => { SIZE.board = +e.target.value / 100; apply(true); };
   g('szT').oninput = e => { SIZE.tok = +e.target.value / 100; apply(true); };
-  g('szReset').onclick = () => { SIZE.board = 1; SIZE.tok = 1.3; apply(true); };
+  g('szU').oninput = e => { SIZE.ui = +e.target.value / 100; apply(true); };
+  g('szReset').onclick = () => { SIZE.board = 1; SIZE.tok = 1.3; SIZE.ui = 1; apply(true); };
   apply(false);
   // hide the control on the menu screen; show it once the game board is visible
   setInterval(() => { const gm = g('game'); box.style.display = gm && !gm.classList.contains('hidden') ? 'block' : 'none'; }, 400);
