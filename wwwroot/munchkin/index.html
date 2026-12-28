@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Munchkin - choose an edition</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%;color:#eee;font-family:Segoe UI,Arial,sans-serif}
+  /* dark dungeon-table look */
+  body{min-height:100vh;background:radial-gradient(ellipse at 50% 20%,rgba(120,40,80,.25) 0%,rgba(0,0,0,0) 60%),
+    radial-gradient(ellipse at 50% 100%,#000 0%,rgba(0,0,0,0) 70%),#1a1118}
+  #hubLink{position:fixed;top:10px;left:10px;z-index:30;color:#9f9;text-decoration:none;font-size:14px;background:rgba(0,0,0,.5);padding:6px 10px;border-radius:6px}
+  header{text-align:center;padding:9vh 20px 3vh}
+  header h1{margin:0;font-size:clamp(34px,7vw,70px);font-family:Georgia,serif;background:linear-gradient(90deg,#ffd76a,#e0443e);-webkit-background-clip:text;background-clip:text;color:transparent}
+  header p{color:#c9a9bd;margin:10px 0 0;font-size:clamp(14px,2vw,18px)}
+  main{display:flex;flex-direction:column;gap:14px;max-width:820px;margin:0 auto;padding:10px 16px 60px}
+
+  /* one row per edition: icon, name + blurb, then the Rules and Play buttons */
+  .ed{display:flex;align-items:center;gap:16px;background:rgba(30,12,24,.82);border:2px solid #7a3a5a;border-radius:16px;padding:14px 18px;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+  .ed.base{border-color:#e0a02a}
+  .ed .ic{font-size:40px;width:64px;height:64px;flex:none;border-radius:14px;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 40%,var(--c1),var(--c2));border:2px solid rgba(0,0,0,.4)}
+  .ed .tx{flex:1;min-width:0}
+  .ed h2{margin:0;font-size:22px;font-family:Georgia,serif;color:#ffd76a}
+  .ed .tag{display:inline-block;font-size:11px;font-weight:700;border-radius:8px;padding:2px 8px;margin-left:8px;vertical-align:middle;background:#3a1a2a;color:#e8b8d0}
+  .ed p{margin:4px 0 0;color:#c9a9bd;font-size:14px}
+  .btns{display:flex;gap:8px;flex:none}
+  button,a.btn{font:inherit;font-weight:600;border:0;border-radius:9px;padding:9px 16px;cursor:pointer;color:#fff;text-decoration:none;display:inline-block;text-align:center}
+  .play{background:#3a8f4a} .play:hover{background:#46a858}
+  .rules{background:#c98a14} .rules:hover{background:#e0a02a}
+  @media (max-width:640px){.ed{flex-wrap:wrap}.btns{width:100%}.btns>*{flex:1}}
+
+  /* rules dialog */
+  #ov{position:fixed;inset:0;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;z-index:50;padding:14px}
+  #ov.hidden{display:none}
+  #box{background:#f6e9c0;color:#3a2810;border:3px solid #8a6a2b;border-radius:16px;max-width:700px;width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 12px 40px rgba(0,0,0,.7)}
+  #box header{padding:16px 22px 8px;text-align:left}
+  #box header h2{margin:0;font-family:Georgia,serif;font-size:26px;color:#7a3a14}
+  #box header small{color:#7a6a3f}
+  #rb{padding:4px 22px 10px;overflow-y:auto;font-size:15px;line-height:1.45}
+  #rb h3{margin:14px 0 4px;font-family:Georgia,serif;color:#7a3a14;font-size:17px}
+  #rb ul{margin:4px 0;padding-left:22px} #rb li{margin:3px 0}
+  #rb .note{background:rgba(138,90,43,.15);border-left:4px solid #8a5a2b;padding:6px 10px;border-radius:4px;margin-top:10px;font-size:13px}
+  #box footer{padding:10px 22px 16px;text-align:right}
+  #box footer button{background:#8a5a2b}
+</style>
+</head>
+<body>
+<a id="hubLink" href="/">&larr; Games</a>
+<header>
+  <h1>Munchkin</h1>
+  <p>Kill monsters, steal treasure, stab your friends in the back. First to level 10 wins.<br>Press <b>Rules</b> next to any edition to read how it works.</p>
+</header>
+<main id="list"></main>
+
+<div id="ov" class="hidden"><div id="box">
+  <header><h2 id="rt"></h2><small id="rs"></small></header>
+  <div id="rb"></div>
+  <footer><button id="rclose">Close</button></footer>
+</div></div>
+
+<script>
+/* ===========================================================================
+   Edition list. Every edition opens the SAME game page (/munchkin/play/) with its id in ?e=,
+   and the server builds that edition's deck and twist from the id.
+   Each entry has:  id | icon | colours | name | blurb | twist (the edition-only rules, HTML)
+   The Rules dialog shows the shared BASE_RULES first, then the edition's own twist.
+   All cards are original; only the mechanics follow the Munchkin card game.
+   =========================================================================== */
+const BASE_RULES = `
+  <h3>Goal</h3><p>Be the first to reach <b>level 10</b>. The last level must come from <b>killing a monster</b>. Level-up cards and selling items stop working at level 9.</p>
+  <h3>Setup</h3><ul>
+    <li>4 players (bots fill empty seats; a solo game is you plus 3 bots).</li>
+    <li>Everyone starts at level 1 with 4 door cards and 4 treasure cards. You may play or equip them right away.</li></ul>
+  <h3>Your turn</h3><ul>
+    <li><b>1. Kick open the door.</b> A <b>monster</b> starts a fight. A <b>curse</b> hits you at once. Any other card goes to your hand.</li>
+    <li><b>2. If no monster came up:</b> <b>look for trouble</b> (play a monster from your hand and fight it) or <b>loot the room</b> (draw a door card into your hand).</li>
+    <li><b>3. Charity.</b> Your hand limit is 5. Extra cards go to the lowest-level players, or you discard them if you are the lowest.</li></ul>
+  <h3>Equipment</h3><ul>
+    <li>Slots: 1 headgear, 1 armour, 1 footgear, 2 hands (a two-handed item takes both) and 1 Big item. Stoutlings can carry any number of Big items.</li>
+    <li>You can only change gear, class and race on your own turn, outside fights.</li>
+    <li>You may have 1 class and 1 race. "Twin Calling" allows a second class and "Blended Blood" a second race.</li></ul>
+  <h3>Combat</h3><ul>
+    <li>Your strength = level + equipped gear + fight cards. You win only if you are <b>strictly greater</b> than the monster. The Duelist wins ties.</li>
+    <li>Ask for <b>help</b>: other players offer help in exchange for a number of treasures, and you accept one offer. The helper adds full strength and gets the agreed share.</li>
+    <li>Anyone can <b>interfere</b> with monster enhancers (+N or -N) or a Wandering Monster. Only the fighter and helper can play potions, bombs and escape cards.</li>
+    <li>When you press Fight, others get a short reaction window (about 15 seconds) before the fight is resolved.</li>
+    <li><b>Win:</b> you gain the monster's levels and draw its treasures. <b>Lose:</b> you must <b>run away</b>. Roll a die per monster; 5 or more escapes. If it catches you, you suffer its <b>Bad Stuff</b>.</li></ul>
+  <h3>Bad Stuff, curses and death</h3><ul>
+    <li>Bad Stuff and curses: lose 1 or 2 levels, lose your best item (or a headgear, armour, footgear, hands or Big item), discard random cards or your whole hand, lose your class or race, or die.</li>
+    <li><b>Death:</b> you lose everything except your class, race and level. Each other living player loots one card, highest level first. You return on your next turn with 4 door and 4 treasure cards.</li>
+    <li>Curse cards in your hand can be played on any living rival at almost any time.</li></ul>
+  <h3>Selling</h3><p>On your own turn, outside fights, select cards worth <b>1000 gold or more</b> to gain exactly one level. Not allowed at level 9 or above.</p>
+  <h3>Classes</h3><ul>
+    <li><b>Duelist:</b> wins ties.</li>
+    <li><b>Pickpocket:</b> once per turn, discard a card and roll 4+ to steal a random carried item from a rival. On a failure you lose a level.</li>
+    <li><b>Mender:</b> discard a card for +2 strength, up to twice per fight.</li>
+    <li><b>Minstrel:</b> discard a card for -2 on any monster, up to twice per fight.</li></ul>
+  <h3>Races</h3><ul>
+    <li><b>Stoutling:</b> unlimited Big items and a hand limit of 6.</li>
+    <li><b>Wispfolk:</b> +1 to run-away rolls, and gains a level when helping win a fight.</li>
+    <li><b>Burrower:</b> sells one card at double price per turn and gets one escape reroll per turn.</li>
+    <li><b>Gnarlkin:</b> +1 strength, but -1 to run-away rolls.</li></ul>`;
+
+const EDITIONS = [
+  { id: 'base', icon: '🗡️', c1: '#ffd76a', c2: '#b5532f', name: 'Munchkin',
+    blurb: 'The base game: about 75 door cards and 60 treasure cards, four classes and four races.',
+    sub: 'Base game - 4 players',
+    twist: `<h3>Edition rules</h3><p>The base deck only: 34 monsters, plus curses, items, classes, races and one-shot cards. No extra twist.</p>` },
+
+  { id: 'undead', icon: '💀', c1: '#9fb4a8', c2: '#33423a', name: 'Munchkin: Undead Uprising',
+    blurb: 'Zombies, wraiths and a Graveyard you can loot from.',
+    sub: 'Expansion - 4 players',
+    twist: `<h3>Undead Uprising</h3><ul>
+      <li>Adds <b>12 Undead monsters</b>, 2 curses (Grave Chill, Restless Collector), the <b>Gravewarden</b> class and the <b>Wraithborn</b> race.</li>
+      <li><b>Graveyard:</b> when a player dies, any of their cards that nobody loots go to the Graveyard pile instead of the discard. The pile is visible on the table.</li>
+      <li>Killing an Undead monster lets you <b>loot 1 card from the Graveyard</b> (2 if you are a Gravewarden). You may skip it.</li>
+      <li>Gravewarden: +2 against Undead. Wraithborn: +2 to run-away rolls.</li>
+      <li>Holy Water, Grave Salt, Silver Stake and the Lantern are extra strong against Undead.</li></ul>` },
+
+  { id: 'space', icon: '🚀', c1: '#7ec8ff', c2: '#243a7a', name: 'Munchkin: Starship Munchkins',
+    blurb: 'Sci-fi monsters and gadgets that need recharging.',
+    sub: 'Expansion - 4 players',
+    twist: `<h3>Starship Munchkins</h3><ul>
+      <li>Adds <b>10 sci-fi monsters</b>, 2 curses (Airlock Slip, Solar Flare), the <b>Pilot</b> and <b>Engineer</b> classes and the <b>Xenoid</b> and <b>Cyborg</b> races.</li>
+      <li><b>Gadgets</b> start charged and give a small bonus when equipped. During a fight you can <b>fire a gadget</b> for its Burst bonus (+3 to +8) once. It is then spent.</li>
+      <li><b>Recharge:</b> discard a hand card. An Engineer recharges one gadget free each turn and adds +1 to every burst. "Spare Power Cell" recharges everything. Solar Flare fries your best gadget.</li>
+      <li>Pilot: +2 to run-away rolls. Xenoid: +1 per equipped gadget (max +2). Cyborg: hand limit +2.</li></ul>` },
+
+  { id: 'pirates', icon: '🏴‍☠️', c1: '#6fd0c8', c2: '#1b4a6b', name: 'Munchkin: High Seas',
+    blurb: 'Sea monsters, ships and plunder.',
+    sub: 'Expansion - 4 players',
+    twist: `<h3>High Seas Munchkins</h3><ul>
+      <li>Adds <b>sea monsters</b>, 2 curses (Rogue Wave, Mutiny), the <b>Buccaneer</b> and <b>Navigator</b> classes and the <b>Merfolk</b> race.</li>
+      <li><b>Ships</b> are Big items: Dinghy +1, Sloop +3, Galleon +5.</li>
+      <li><b>Plunder:</b> winning a fight with a ship equipped (as fighter or helper) draws <b>1 extra treasure</b>.</li>
+      <li>Some Bad Stuff and curses <b>sink your ship</b>. If you have no ship, you lose a level instead. A Navigator's ship can't sink.</li>
+      <li>Buccaneer: +2 while a ship is equipped. Merfolk: +3 against sea monsters. Navigator: +2 to run-away rolls.</li></ul>` },
+
+  { id: 'wizards', icon: '🔮', c1: '#c9a2ff', c2: '#4a2a7a', name: 'Munchkin: Wizard Academy',
+    blurb: 'Spells you cast from your hand, at a price.',
+    sub: 'Expansion - 4 players',
+    twist: `<h3>Wizard Academy Munchkins</h3><ul>
+      <li>Adds <b>spell-eating monsters</b>, 2 curses (Pop Quiz, Hex of Forgetting), the <b>Magus</b> class, the <b>Inkling</b> race and a Tome item.</li>
+      <li><b>Spells</b> stay in your hand. Each hero (the fighter and the helper) may cast <b>one spell per fight</b>: heroes +N, the monster -N, or an automatic escape.</li>
+      <li><b>Cost:</b> each cast lowers your hand limit by its cost until the start of your next turn, so you give away more cards in Charity.</li>
+      <li>Magus: spells are +1 stronger and cost 1 less. Inkling: the first spell each turn is free. A carried Tome lowers the cost by 1.</li></ul>` }
+];
+
+const list = document.getElementById('list');
+list.innerHTML = EDITIONS.map(e => `
+  <div class="ed ${e.id === 'base' ? 'base' : ''}" style="--c1:${e.c1};--c2:${e.c2}">
+    <div class="ic">${e.icon}</div>
+    <div class="tx"><h2>${e.name}</h2><p>${e.blurb}</p></div>
+    <div class="btns">
+      <button class="rules" data-id="${e.id}">Rules</button>
+      <a class="btn play" href="/munchkin/play/?e=${e.id}">Play</a>
+    </div>
+  </div>`).join('');
+
+// Rules dialog: shared base rules first, then the edition's own twist, then a note about the cards
+const ov = document.getElementById('ov');
+list.querySelectorAll('.rules').forEach(b => b.onclick = () => {
+  const e = EDITIONS.find(x => x.id === b.dataset.id);
+  document.getElementById('rt').textContent = e.name + ' - Rules';
+  document.getElementById('rs').textContent = e.sub;
+  document.getElementById('rb').innerHTML = (e.id === 'base' ? '' : e.twist) + BASE_RULES + (e.id === 'base' ? e.twist : '') +
+    '<p class="note">All cards in this game are original. The rules follow the Munchkin card game, and the expansions are original card sets with their own twist.</p>';
+  document.getElementById('rb').scrollTop = 0;
+  ov.classList.remove('hidden');
+});
+const close = () => ov.classList.add('hidden');
+document.getElementById('rclose').onclick = close;
+ov.onclick = ev => { if (ev.target === ov) close(); };
+addEventListener('keydown', ev => { if (ev.key === 'Escape') close(); });
+</script>
+</body>
+</html>

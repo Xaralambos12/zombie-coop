@@ -1,0 +1,763 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Munchkin</title>
+<style>
+  /* ===========================================================================
+     Munchkin client styles. Dark wooden table around a green-felt CARD TABLE.
+     Theme variables (--ac, --ac2, --felt) are overwritten from the edition (?e=...).
+     =========================================================================== */
+  :root{--ac:#f0b46a;--ac2:#e0443e;--felt:#14532d;--felt2:#0b3a1e;--tz:1;--ui:1;--side:1;--cw:104px}
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%;background:#0e1014;color:#eee;font-family:Segoe UI,Arial,sans-serif;-webkit-user-select:none;user-select:none}
+  /* the page sits on a dark wooden table (soft grain made of repeating stripes) */
+  body{background:radial-gradient(ellipse at 50% 30%,rgba(0,0,0,0) 0%,rgba(0,0,0,.55) 100%),
+    repeating-linear-gradient(90deg,#4b3220 0,#4b3220 46px,#452e1d 46px,#452e1d 92px,#4f3623 92px,#4f3623 140px);min-height:100vh}
+  button,input{font:inherit;border:0;border-radius:8px;padding:8px 14px}
+  button{background:#3a8f4a;color:#fff;cursor:pointer;font-weight:600}
+  button:hover:not(:disabled){background:#46a858}
+  button:disabled{opacity:.35;cursor:not-allowed}
+  button.alt{background:#4a525c} button.alt:hover:not(:disabled){background:#5d6772}
+  button.gold{background:#c98a14} button.gold:hover:not(:disabled){background:#e0a02a}
+  button.red{background:#b8443c} button.red:hover:not(:disabled){background:#d2564d}
+  button.blue{background:#3a6fb0} button.blue:hover:not(:disabled){background:#4a84cc}
+  input{background:#1c222b;color:#fff;border:1px solid #3a4452;-webkit-user-select:text;user-select:text}
+  #hubLink{position:fixed;top:10px;left:10px;z-index:30;color:#9f9;text-decoration:none;font-size:14px;background:rgba(0,0,0,.5);padding:6px 10px;border-radius:6px}
+  .hidden{display:none!important}
+
+  /* ---- menu ---- */
+  #menu{max-width:660px;margin:0 auto;padding:70px 18px 40px;text-align:center}
+  #menu h1{font-size:clamp(36px,8vw,64px);margin:0;background:linear-gradient(90deg,var(--ac),var(--ac2));-webkit-background-clip:text;background-clip:text;color:transparent}
+  #menu p{color:#a9a08c}
+  #nameIn{width:min(280px,80%);text-align:center;font-size:18px}
+  .card{background:rgba(0,0,0,.35);border:1px solid #2d3a47;border-radius:14px;padding:14px 18px;margin:16px 0}
+  .card h3{margin:0 0 8px;color:#ffd76a}
+  .tbl{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#18202a;border:1px solid #2d3a47;border-radius:12px;padding:10px 16px;margin:8px 0;text-align:left}
+  .tbl b{color:#ffd76a} .tbl small{color:#8a919c;display:block}
+  .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;align-items:center;margin:6px 0}
+  .twist{border:1px solid var(--ac);border-radius:12px;padding:10px 14px;background:rgba(0,0,0,.35);text-align:left;font-size:14px;color:#ddd}
+  .twist b{color:var(--ac)}
+
+  /* ---- game layout: log+chat | card table | controls (like the Catan pages) ---- */
+  #game{display:grid;grid-template-columns:calc(230px * var(--side)) minmax(0,1fr) calc(440px * var(--ui));gap:12px;padding:44px 12px 12px;max-width:1900px;margin:0 auto}
+  .box{background:rgba(30,18,8,.72);border:1px solid #8a5a2b;border-radius:12px;padding:8px 10px;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+  .boxt{font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#cdb98f;margin-bottom:4px}
+  #leftCol{display:flex;flex-direction:column;gap:8px;min-width:0;align-self:start;position:sticky;top:44px;zoom:var(--side)}
+  #log{font-size:13.5px;color:#c4bba8;max-height:calc(100vh - 340px);min-height:140px;overflow-y:auto;-webkit-user-select:text;user-select:text}
+  #log div{padding:1px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+  #chatLog{max-height:26vh;min-height:70px;overflow-y:auto;font-size:14px;-webkit-user-select:text;user-select:text}
+  #chatIn{width:100%;font-size:13px;padding:6px 9px;margin-top:4px}
+  /* the card table: green felt inside a wooden frame */
+  #tableWrap{background:radial-gradient(ellipse at 50% 40%,var(--felt) 0%,var(--felt2) 100%);border-radius:14px;border:14px solid #7a4a22;align-self:start;overflow:auto;max-height:calc(100vh - 56px);
+    box-shadow:inset 0 0 0 3px #4a2d12,inset 0 0 28px rgba(0,0,0,.65),0 10px 30px rgba(0,0,0,.6)}
+  #table{zoom:var(--tz);padding:10px;display:flex;flex-direction:column;gap:12px;min-height:520px}
+  #panel{display:flex;flex-direction:column;gap:8px;min-width:0;zoom:var(--ui)}
+  #status{font-weight:700;color:#ffd76a;min-height:22px;font-size:19px}
+  #statusBox.act{border-color:#ffd76a;box-shadow:0 0 14px rgba(255,215,106,.7)}
+  .nmc{font-weight:800}
+  @media (max-width:1000px){#game{grid-template-columns:1fr}#tableWrap{order:1}#panel{order:2}#leftCol{order:3;position:static}#log{max-height:200px}}
+
+  /* ---- players list ---- */
+  .pl{display:flex;align-items:center;gap:8px;padding:5px 7px;border-radius:8px;border:2px solid transparent;font-size:16px}
+  .pl.turn{border-color:#ffd76a;background:rgba(255,215,106,.08)}
+  .pl.dead{opacity:.55}
+  .pl .sw{width:18px;height:18px;border-radius:50%;flex:none;border:2px solid #000}
+  .pl .nm{font-weight:700;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pl .st{color:#c4bba8;font-size:14px;white-space:nowrap}
+  .lvb{background:#ffd76a;color:#2a1a05;font-weight:900;border-radius:7px;padding:1px 7px;font-size:17px}
+
+  /* ---- CARDS: door = dark red/purple, treasure = parchment. Size comes from --cw ---- */
+  .mc{width:var(--cw);aspect-ratio:2/3.1;border-radius:10px;padding:5px 5px 4px;position:relative;display:flex;flex-direction:column;align-items:center;
+      font-size:calc(var(--cw) / 9.2);line-height:1.12;box-shadow:0 2px 6px rgba(0,0,0,.6);flex:none;cursor:pointer;transition:transform .12s;overflow:hidden;text-align:center}
+  .mc:hover{transform:translateY(-4px)}
+  .mc.door{background:linear-gradient(160deg,#6a1f3a,#2e1138);border:2px solid #c0527a;color:#f6e6ee}
+  .mc.tre{background:linear-gradient(160deg,#f6e9c0,#dcc58a);border:2px solid #8a6a2b;color:#3a2810;font-family:Georgia,serif}
+  .mc .top{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:1.9em}
+  .mc .nm{font-weight:800;font-size:1em;min-height:2.2em;display:flex;align-items:center;justify-content:center;padding:0}
+  .mc .art{font-size:2.9em;line-height:1.05;margin:.1em 0}
+  .mc .tx{font-size:.82em;opacity:.92;flex:1;display:flex;align-items:center;justify-content:center}
+  .mc .ft{font-size:.82em;font-weight:700;width:100%;border-top:1px solid rgba(128,128,128,.4);padding-top:2px}
+  .mc .bd{min-width:2em;height:1.7em;border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:1.15em;padding:0 .35em;color:#fff;background:#c8261f;border:1px solid #000}
+  .mc .bd.good{background:#2f8a43} .mc .bd.lvl{background:#7a2cc0} .mc .bd.bad{background:#222}
+    .mc.sel{outline:3px solid #ffd76a;box-shadow:0 0 14px #ffd76a;transform:translateY(-7px)}
+  .mc.dim{opacity:.55;filter:grayscale(.35)}
+  .mc.spent{filter:grayscale(.9) brightness(.7)} .mc .pwr{font-size:1.25em}
+  .mc.back{background:repeating-linear-gradient(45deg,#4a1536,#4a1536 6px,#5c1b44 6px,#5c1b44 12px);border:2px solid #c0527a;justify-content:center;font-size:calc(var(--cw)/6);font-weight:900;cursor:default}
+  .mc.back.tre{background:repeating-linear-gradient(45deg,#b79a54,#b79a54 6px,#cdb36c 6px,#cdb36c 12px);border-color:#6b4f1b;color:#3a2810}
+  .mc.back:hover{transform:none}
+  .mc.big{--cw:140px}
+  .mc.sm{--cw:70px}
+  /* hand: wrap, a bit of overlap-free spacing */
+  #hand{display:flex;flex-wrap:wrap;gap:8px;padding:8px 2px 4px;justify-content:flex-start;min-height:60px}
+  .empty{color:#9a8f78;font-size:13px;padding:6px}
+
+  /* ---- table zones ---- */
+  .zone{background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:8px 10px}
+  .zt{font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#d8d2b0;margin-bottom:5px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  #opps{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:8px}
+  .opp{background:rgba(0,0,0,.28);border:2px solid rgba(255,255,255,.12);border-radius:12px;padding:7px 9px;font-size:15px}
+  .opp.turn{border-color:#ffd76a;box-shadow:0 0 10px rgba(255,215,106,.5)}
+  .opp.dead{opacity:.55}
+  .opp .hd{display:flex;gap:8px;align-items:center;margin-bottom:4px;flex-wrap:wrap}
+  .chip{display:inline-flex;align-items:center;gap:3px;background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:2px 6px;margin:2px;font-size:15px;white-space:nowrap}
+  .chip b{color:#9fe39f} .chip.cl{border-color:#c0527a} .chip.rc{border-color:#58a0d8} .chip.sp{opacity:.5;text-decoration:line-through}
+  #mid{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}
+  #decks{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}
+  .deck{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:13px;color:#e8e0c8}
+  .deck.click{cursor:pointer}
+  #centre{flex:1;min-width:300px}
+  .vs{display:flex;align-items:center;justify-content:center;gap:14px;margin:8px 0;font-weight:900;font-size:26px;flex-wrap:wrap}
+  .vs .side{background:rgba(0,0,0,.4);border:2px solid rgba(255,255,255,.2);border-radius:12px;padding:6px 16px;text-align:center}
+  .vs .side small{display:block;font-size:12px;font-weight:600;color:#cfc8b0}
+  .vs .good{border-color:#4ade80;color:#b8f5c9} .vs .bad{border-color:#ef6a60;color:#ffc9c3}
+  .mons{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start}
+  .stage{font-size:15px;color:#ffe39a;margin:4px 0;font-weight:700}
+  .offer{display:flex;gap:8px;align-items:center;background:rgba(0,0,0,.35);border-radius:8px;padding:4px 8px;margin:3px 0;flex-wrap:wrap}
+  #slots{display:flex;flex-wrap:wrap;gap:8px}
+  .slot{display:flex;flex-direction:column;align-items:center;gap:2px}
+  .slot .sl{font-size:11px;font-weight:700;text-transform:uppercase;color:#d8d2b0;letter-spacing:.5px}
+  .slot .ph{width:var(--cw);aspect-ratio:2/3.1;border:2px dashed rgba(255,255,255,.22);border-radius:10px;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.25);font-size:26px}
+  #packRow{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+  .twistbar{font-size:14px;color:#ffe39a;background:rgba(0,0,0,.3);border-radius:8px;padding:4px 10px}
+
+  /* ---- action buttons (always visible, disabled when not usable) ---- */
+  #actions button{font-size:15px;padding:8px 11px}
+  #actions .grp{font-size:11px;letter-spacing:1px;color:#cdb98f;text-transform:uppercase;margin:6px 0 0}
+  #actions .row{justify-content:flex-start;margin:3px 0}
+  small.sub{opacity:.85;font-weight:400}
+
+  /* ---- overlays ---- */
+  .ov{position:fixed;inset:0;background:rgba(0,0,0,.74);display:flex;align-items:center;justify-content:center;z-index:50;padding:14px}
+  .ovbox{background:#1a222b;border:2px solid #3a4a58;border-radius:16px;padding:18px 24px;max-width:min(900px,95vw);max-height:92vh;overflow:auto;text-align:center}
+  .ovbox h2{margin:0 0 8px;color:#ffd76a} .ovbox p{color:#c4bba8;margin:6px 0 12px}
+  .pool{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:10px 0}
+  #toast{position:fixed;left:50%;top:56px;transform:translateX(-50%);background:#b8443c;color:#fff;padding:9px 18px;border-radius:10px;z-index:80;font-size:15px;pointer-events:none;opacity:0;transition:opacity .25s}
+  #toast.on{opacity:1}
+  .pulse{animation:pulse 1.1s infinite alternate}
+  @keyframes pulse{from{opacity:.55}to{opacity:1}}
+</style>
+</head>
+<body>
+<a id="hubLink" href="/munchkin/">&larr; Munchkin editions</a>
+<div id="toast"></div>
+
+<!-- ============================ MENU ============================ -->
+<div id="menu">
+  <h1 id="edTitle">Munchkin</h1>
+  <p id="edTag"></p>
+  <div class="twist" id="edTwist"></div>
+  <p>Level up by killing monsters, backstab your friends. First to <b>level 10</b> wins - and the last level must come from a kill!</p>
+  <input id="nameIn" maxlength="12" placeholder="Your name">
+  <div class="card">
+    <h3>Play against bots</h3>
+    <button class="gold" id="soloBtn">Start solo game (you + 3 bots)</button>
+  </div>
+  <div class="card">
+    <h3>Play with friends</h3>
+    <p style="margin:0 0 6px;font-size:13px">Join a table. Empty seats are filled by bots when someone presses Start.</p>
+    <div id="tables"></div>
+  </div>
+</div>
+
+<!-- ============================ GAME ============================ -->
+<div id="game" class="hidden">
+  <!-- left column: game log and chat (chat only at shared tables) -->
+  <div id="leftCol">
+    <div class="box"><div class="boxt">Game log</div><div id="log"></div></div>
+    <div class="box" id="chatBox"><div class="boxt">Chat</div><div id="chatLog"></div><input id="chatIn" maxlength="120" placeholder="Chat - press Enter"></div>
+  </div>
+
+  <!-- centre: the card table (opponents, decks, current door card / combat, my equipment) -->
+  <div id="tableWrap"><div id="table">
+    <div id="opps"></div>
+    <div id="mid">
+      <div id="decks"></div>
+      <div id="centre" class="zone"></div>
+    </div>
+    <div class="zone" id="mineZone"><div class="zt" id="mineTitle"></div><div id="slots"></div><div id="packRow"></div></div>
+  </div></div>
+
+  <!-- right column: status, players, my hand, action buttons -->
+  <div id="panel">
+    <div class="box" id="statusBox"><div id="status"></div></div>
+    <div class="box" id="players"></div>
+    <div class="box" id="actions">
+      <div class="grp">Your turn</div>
+      <div class="row">
+        <button id="bStart" class="gold">Start game</button>
+        <button id="bSit" class="alt">Take a seat</button>
+        <button id="bKick" class="gold">Kick open the door</button>
+        <button id="bTrouble">Look for trouble</button>
+        <button id="bLoot">Loot the room</button>
+      </div>
+      <div class="grp">Fight</div>
+      <div class="row">
+        <button id="bFight" class="red">Fight!</button>
+        <button id="bAsk" class="blue">Ask for help</button>
+        <button id="bOffer" class="blue">Offer help</button>
+        <button id="bPass" class="alt">Pass</button>
+      </div>
+      <div class="grp">Cards (select cards first)</div>
+      <div class="row">
+        <button id="bUse" class="alt">Play / equip selected</button>
+        <button id="bSell" class="alt">Sell for a level <small class="sub" id="sellTot"></small></button>
+        <button id="bGive" class="alt">Give away <small class="sub" id="giveTot"></small></button>
+        <button id="bEnd" class="red">End turn</button>
+      </div>
+      <div class="grp">Abilities</div>
+      <div class="row" id="abRow">
+        <button id="bSalve" class="alt">✨ Salve</button>
+        <button id="bLull" class="alt">🎻 Lullaby</button>
+        <button id="bPilfer" class="alt">🧤 Pilfer</button>
+        <button id="bFire" class="alt">⚡ Fire gadget</button>
+        <button id="bCharge" class="alt">🔋 Recharge</button>
+      </div>
+    </div>
+    <div class="box" id="mine">
+      <div class="boxt" id="handTitle">Your hand</div>
+      <div id="hand"></div>
+    </div>
+    <div class="row" style="margin:0;justify-content:flex-start"><button class="alt" id="rulesBtn">Quick rules</button><button class="alt" id="leaveBtn">Leave game</button></div>
+  </div>
+</div>
+
+<div id="overlay" class="ov hidden"><div class="ovbox" id="obox"></div></div>
+
+<script>
+/* ===========================================================================
+   Munchkin client. The server is authoritative:
+     - one "defs" message on connect: every card definition + which definition each card id uses
+     - a "st" snapshot after every change, containing everything THIS player may see
+   The client only draws that state and sends back small intent messages ({t:'kick'}, {t:'play',card:12}...).
+   Cards are referred to by numeric id everywhere; def(id) gives the printed data.
+   =========================================================================== */
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+// ---- edition theme / blurbs (the edition id comes from ?e=...) ----
+const EDITIONS = {
+  base:    {name:'Munchkin', tag:'Kick open doors, slay monsters, steal treasure, betray your friends.', c1:'#f0b46a', c2:'#e0443e', felt:'#14532d', felt2:'#0b3a1e',
+            twist:'<b>Classic rules.</b> Door and treasure decks, classes, races, curses, selling for levels.'},
+  undead:  {name:'Undead Uprising', tag:'The graves are open and the dead are rude.', c1:'#b58cff', c2:'#6ee7a0', felt:'#2a1f4a', felt2:'#120c26',
+            twist:'<b>Graveyard:</b> everything a dead player cannot keep (the cards nobody loots) goes to the Graveyard. Defeat an <b>Undead</b> monster and you may loot a card from it (2 for a Gravewarden).'},
+  space:   {name:'Starship Munchkins', tag:'In space, nobody can hear you level up.', c1:'#6ad4ff', c2:'#7a7bff', felt:'#0f3550', felt2:'#07182a',
+            twist:'<b>Gadgets:</b> each has a power cell. <b>Fire</b> it in a fight for a big one-time bonus, then <b>recharge</b> it by discarding a card (Engineers recharge one free per turn).'},
+  pirates: {name:'High Seas Munchkins', tag:'Yo-ho-ho and a bottle of potion.', c1:'#ffd76a', c2:'#3aa0d8', felt:'#0e4a5e', felt2:'#06222e',
+            twist:'<b>Ships and Plunder:</b> a Ship is a Big item. Win a fight with a ship equipped and you <b>plunder</b> 1 extra treasure. But sea monsters and sea curses can <b>sink</b> your ship!'},
+  wizards: {name:'Wizard Academy Munchkins', tag:'Please do not set the textbooks on fire.', c1:'#d79bff', c2:'#ffd76a', felt:'#3a1f5a', felt2:'#190d2e',
+            twist:'<b>Spells:</b> spell cards stay in your hand; cast one per fight for a bonus or to shrink the monster. Each cast costs <b>hand size</b> until your next turn, so you give away more cards in Charity.'}
+};
+const ED = EDITIONS[new URLSearchParams(location.search).get('e')] ? new URLSearchParams(location.search).get('e') : 'base';
+const E = EDITIONS[ED];
+{ const r = document.documentElement.style; r.setProperty('--ac', E.c1); r.setProperty('--ac2', E.c2); r.setProperty('--felt', E.felt); r.setProperty('--felt2', E.felt2); }
+document.title = E.name;
+$('edTitle').textContent = E.name; $('edTag').textContent = E.tag; $('edTwist').innerHTML = E.twist;
+
+const PCOL = ['#e0443e', '#3f86e0', '#f2f2f2', '#f09a2a'];   // seat colours (same as Catan)
+const SLOTNAME = {Head: 'Headgear', Armor: 'Armor', Foot: 'Footgear', Hand: '1 hand', TwoHand: '2 hands', Big: 'BIG', None: 'Trinket'};
+const KORDER = {Monster: 0, Wander: 1, Enhancer: 2, Curse: 3, Class: 4, Race: 5, Super: 6, Item: 7, OneShot: 8, Spell: 9, LevelUp: 10};
+
+let ws = null, defs = null, cards = null, S = null;
+let sel = new Set();          // selected card ids (hand, carried or equipped)
+let ov = null;                // local overlay: {type:'target'|'wander'|'offer'|'rules'|'grave', ...}
+const def = id => defs[cards[id]];
+const send = o => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2800); }
+
+// ---------------------------------------------------------------- menu / connection
+$('nameIn').value = localStorage.getItem('mkName') || '';
+$('soloBtn').onclick = () => connect('solo');
+
+// Table list for multiplayer, refreshed while we're in the menu
+async function loadTables() {
+  try {
+    const rows = await (await fetch('/api/munchkin/' + ED + '/tables')).json();
+    $('tables').innerHTML = rows.map(r => `
+      <div class="tbl"><div><b>Table ${r.id}</b> &middot; ${r.players}/4 players${r.spectators ? ' &middot; ' + r.spectators + ' watching' : ''}
+        <small>${esc(r.state)}${r.names.length ? ' &middot; ' + r.names.map(esc).join(', ') : ''}</small></div>
+        <button data-t="${r.id}">${r.state === 'Waiting for players' && r.players < 4 ? 'Join' : 'Watch'}</button></div>`).join('');
+    $('tables').querySelectorAll('button').forEach(b => b.onclick = () => connect('table', b.dataset.t));
+  } catch {}
+}
+loadTables(); setInterval(() => { if (!ws) loadTables(); }, 4000);
+
+function connect(kind, table) {
+  const name = $('nameIn').value.trim() || 'Player';
+  localStorage.setItem('mkName', name);
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/munchkin?edition=' + ED + '&mode=' + kind + (table ? '&table=' + table : ''));
+  ws.onopen = () => send({t: 'join', name});
+  ws.onmessage = ev => {
+    const m = JSON.parse(ev.data);
+    if (m.t === 'defs') { defs = m.defs; cards = m.cards; }
+    else if (m.t === 'st') {
+      S = m;
+      $('menu').classList.add('hidden'); $('game').classList.remove('hidden');
+      render();
+    } else if (m.t === 'err') toast(m.m);
+  };
+  ws.onclose = () => { ws = null; S = null; ov = null; sel.clear(); hideOv(); $('game').classList.add('hidden'); $('menu').classList.remove('hidden'); loadTables(); };
+}
+// ?auto=solo starts a solo game immediately (handy for testing)
+if (new URLSearchParams(location.search).get('auto') === 'solo') setTimeout(() => connect('solo'), 200);
+
+// ---------------------------------------------------------------- derived helpers
+const YOU = () => S.you;
+const seated = () => S.you < 4;
+const meP = () => S.players[S.you];
+const nmHtml = i => i >= 0 && i < 4 && S.players[i] ? `<span class="nmc" style="color:${PCOL[i]}">${esc(S.players[i].name || 'Seat ' + (i + 1))}</span>` : '?';
+const nmTxt = i => (S.players[i] && S.players[i].name) || ('Seat ' + (i + 1));
+const can = () => S.can || {};
+const zone = id => !seated() ? null : S.hand.includes(id) ? 'hand' : meP().car.includes(id) ? 'car' : meP().eq.includes(id) ? 'eq' : null;
+// colour the seat names inside log / chat lines
+function colourNames(text) {
+  let h = esc(text);
+  S.players.forEach((p, i) => { if (p.name) h = h.split(esc(p.name)).join(`<span class="nmc" style="color:${PCOL[i]}">${esc(p.name)}</span>`); });
+  return h;
+}
+
+// ---------------------------------------------------------------- card drawing
+// Builds the face of one card. `o.cls` adds CSS classes, `o.sm` makes it small. Door cards are dark, treasures parchment.
+function cardInfo(d) {
+  let badge = '', bcls = '', lines = [], foot = '';
+  switch (d.kd) {
+    case 'Monster': badge = 'Lv' + d.lv; bcls = ''; foot = `${d.ls > 1 ? '+' + d.ls + ' levels' : '+1 level'} · ${d.tr}💰`; lines.push(d.und ? '☠️ Undead' : d.sea ? '🌊 Sea monster' : ''); lines.push('Bad: ' + d.bd); if (d.vs) lines.push(`${d.vsn > 0 ? '+' : ''}${d.vsn} vs ${d.vs}`); break;
+    case 'Curse': badge = '☠️'; bcls = 'bad'; lines.push(d.bd); foot = 'Curse'; break;
+    case 'Class': badge = '🎓'; bcls = 'lvl'; lines.push(d.tx); foot = 'Class'; break;
+    case 'Race': badge = '🧬'; bcls = 'lvl'; lines.push(d.tx); foot = 'Race'; break;
+    case 'Super': badge = '🌗'; bcls = 'lvl'; lines.push(d.tx); foot = d.fx === 'class' ? '2nd class' : '2nd race'; break;
+    case 'Enhancer': badge = (d.bn > 0 ? '+' : '') + d.bn; bcls = d.bn > 0 ? '' : 'good'; lines.push(d.tx); foot = 'Monster enhancer'; break;
+    case 'Wander': badge = '➕'; lines.push(d.tx); foot = 'Wandering monster'; break;
+    case 'Item':
+      badge = '+' + d.bn; bcls = 'good'; foot = SLOTNAME[d.sl] + (d.gd ? ' · ' + d.gd + 'g' : '');
+      if (d.sl === 'None') { badge = '💰'; bcls = 'lvl'; }
+      if (d.ship) lines.push('⚓ Ship · Plunder'); if (d.gad) lines.push('⚡ Burst +' + d.bu); if (d.esc) lines.push('Run +' + d.esc); if (d.ub) lines.push('+' + d.ub + ' vs Undead'); if (d.rq) lines.push('Only ' + d.rq);
+      if (!lines.length) lines.push(d.tx); break;
+    case 'OneShot':
+      badge = d.fx === 'monster' ? '−' + d.nn : d.fx === '' ? '+' + d.bn : '✦'; bcls = 'good'; lines.push(d.tx); foot = 'One shot' + (d.gd ? ' · ' + d.gd + 'g' : ''); break;
+    case 'Spell': badge = '🔮' + d.co; bcls = 'lvl'; lines.push(d.tx); foot = 'Spell · stays in hand'; break;
+    case 'LevelUp': badge = '⬆️'; bcls = 'good'; lines.push(d.tx); foot = 'Go up a level'; break;
+  }
+  return {badge, bcls, lines: lines.filter(Boolean), foot};
+}
+function cardHtml(id, o = {}) {
+  const d = def(id), i = cardInfo(d);
+  const spent = o.spent ? ' spent' : '';
+  const tip = `${d.n} - ${d.kd}${d.kd === 'Monster' ? ' level ' + d.lv : ''}\n${i.lines.join('\n')}\n${d.tx}`;
+  return `<div class="mc ${d.door ? 'door' : 'tre'}${o.sm ? ' sm' : ''}${o.cls ? ' ' + o.cls : ''}${sel.has(id) ? ' sel' : ''}${spent}" data-c="${id}" title="${esc(tip)}">
+    <div class="top"><div class="bd ${i.bcls}">${esc(i.badge)}</div>${o.spent !== undefined ? `<div class="pwr">${o.spent ? '🪫' : '🔋'}</div>` : ''}</div>
+    <div class="nm">${esc(d.n)}</div><div class="art">${d.e}</div>
+    <div class="tx">${esc(i.lines.join(' · '))}</div>
+    <div class="ft">${esc(i.foot)}</div></div>`;
+}
+const backHtml = (door, n) => `<div class="mc back ${door ? '' : 'tre'}">${n}</div>`;
+// compact chip for other players' gear
+const chipHtml = (id, spent) => { const d = def(id); const v = d.kd === 'Item' ? (d.bn ? `<b>+${d.bn}</b>` : '') : '';
+  return `<span class="chip${d.kd === 'Class' ? ' cl' : d.kd === 'Race' ? ' rc' : ''}${spent ? ' sp' : ''}" title="${esc(d.n + ' - ' + (d.tx || ''))}">${d.e}${v}${d.gad ? (spent ? '🪫' : '🔋') : ''}</span>`; };
+
+// ---------------------------------------------------------------- main render
+function render() {
+  if (!S || !defs) return;
+  for (const id of [...sel]) if (!zone(id)) sel.delete(id);   // forget selections of cards that are gone
+  $('chatBox').style.display = S.solo ? 'none' : '';
+  drawStatus(); drawPlayers(); drawHand(); drawActions(); drawTable(); drawLog(); drawChat(); drawOverlay();
+}
+
+// Always-visible turn/phase line + explanatory prompt
+function statusText() {
+  const cb = S.cb, c = can();
+  if (S.ph === 0) return S.you === 4 ? 'Spectating - the game has not started yet.' : S.solo ? 'Dealing the cards...' : 'Lobby: anyone can press <b>Start</b> - bots fill the empty seats.';
+  if (S.ph === 2) return `🏆 ${nmHtml(S.winner)} wins the game!`;
+  if (S.pend) {
+    const p = S.pend;
+    if (p.seat === S.you) return p.kind === 'loot' ? '💀 Loot the body: <b>pick one card</b>.' : '🪦 You may take a card from the Graveyard (or skip).';
+    return `${p.kind === 'loot' ? '💀 Looting a corpse' : '🪦 Graveyard'}: waiting for ${nmHtml(p.seat)}...`;
+  }
+  const cur = S.cur, mine = cur === S.you;
+  if (S.tp === 1 && cb) {   // combat
+    if (cb.stage === 2) return `${nmHtml(cb.fighter)} cannot win and is <b>running away</b>...`;
+    if (cb.stage === 1) return c.pass ? `Fight in progress! <b>Play a card to interfere, or Pass</b> (${cb.winLeft}s).` : `${nmHtml(cb.fighter)} fights - reaction window (${cb.winLeft}s).`;
+    if (c.fight) return cb.asked ? 'You asked for help - accept an offer below, or press <b>Fight!</b>.' : cb.win ? 'You are winning! Boost further, or press <b>Fight!</b>.' : 'You are LOSING. Play cards, <b>ask for help</b>, or fight and run.';
+    if (c.offer) return `${nmHtml(cb.fighter)} asks for help - <b>Offer help</b> and name your share.`;
+    return `${nmHtml(cb.fighter)} prepares to fight${cb.asked ? ' (asking for help)' : ''}.`;
+  }
+  if (!mine) return `Waiting for ${nmHtml(cur)}'s turn${S.tp === 3 ? ' (finishing up)' : ''}...`;
+  if (S.tp === 0) return '<b>Your turn:</b> equip your gear, then <b>kick open the door</b>!';
+  if (S.tp === 2) return '<b>No monster!</b> Look for trouble (select a monster in hand) or loot the room.';
+  if (S.tp === 3) return 'Equip, sell cards for a level, then <b>End turn</b>.';
+  if (S.tp === 4) return `<b>Charity:</b> select ${S.need} card(s) to give to the lowest level player.`;
+  return '';
+}
+function drawStatus() {
+  $('status').innerHTML = statusText();
+  const c = can(), act = !!(c && (c.kick || c.trouble || c.loot || c.end || c.fight || c.pass || c.give || c.offer)) || (S.pend && S.pend.seat === S.you);
+  $('statusBox').classList.toggle('act', act);
+}
+
+function drawPlayers() {
+  $('players').innerHTML = `<div class="boxt">Players</div>` + S.players.map((p, i) => {
+    if (!p.on) return `<div class="pl" style="opacity:.4"><span class="sw" style="background:${PCOL[i]}"></span><span class="nm">(empty seat)</span></div>`;
+    const icons = [p.cls, p.cls2, p.race, p.race2].filter(x => x >= 0).map(x => def(x).e).join('');
+    const hl = p.fat ? `<span title="hand limit lowered by spell fatigue" style="color:#ff9d8c">${p.hand}/${p.hl}</span>` : `${p.hand}/${p.hl}`;
+    return `<div class="pl${S.cur === i && S.ph === 1 ? ' turn' : ''}${p.dead ? ' dead' : ''}"><span class="sw" style="background:${PCOL[i]}"></span>
+      <span class="nm" style="color:${PCOL[i]}">${esc(p.name)}${i === S.you ? ' (you)' : ''}${p.dead ? ' 💀' : ''}</span>
+      <span class="st" title="class / race">${icons || '·'}</span>
+      <span class="st" title="level + gear = strength">⚔️${p.str}</span>
+      <span class="st" title="cards in hand / hand limit">🃏${hl}</span>
+      <span class="lvb" title="level">${p.lvl}</span></div>`;
+  }).join('');
+}
+
+function drawHand() {
+  const box = $('hand');
+  if (!seated()) { $('handTitle').textContent = 'Spectating'; box.innerHTML = '<div class="empty">You are watching. Press "Take a seat" before the game starts to play.</div>'; return; }
+  const me = meP(); $('handTitle').textContent = `Your hand (${S.hand.length}/${me.hl})`;
+  const pl = new Set(S.playable || []);
+  const order = S.hand.slice().sort((a, b) => (KORDER[def(a).kd] - KORDER[def(b).kd]) || def(a).n.localeCompare(def(b).n));
+  box.innerHTML = order.length ? order.map(id => {
+    const d = def(id), ok = pl.has(id) || (d.kd === 'Monster' && can().trouble);
+    return cardHtml(id, {cls: ok ? '' : 'dim'});
+  }).join('') : '<div class="empty">Your hand is empty.</div>';
+}
+
+// ---------------------------------------------------------------- buttons enable/disable (all always visible)
+function selInfo() {
+  const ids = [...sel];
+  const gold = ids.reduce((a, id) => a + (def(id).gd || 0), 0), best = ids.reduce((a, id) => Math.max(a, def(id).gd || 0), 0);
+  return {ids, gold: gold + (can().dbl && ids.length ? best : 0), one: ids.length === 1 ? ids[0] : -1};
+}
+function drawActions() {
+  const c = can(), si = selInfo(), me = seated() ? meP() : null;
+  const lobby = S.ph === 0, play = S.ph === 1;
+  const set = (id, on) => $(id).disabled = !on;
+  $('bStart').classList.toggle('hidden', !lobby || !seated()); set('bStart', lobby && seated());
+  $('bSit').classList.toggle('hidden', !(lobby && S.you === 4 && !S.solo));
+  $('bKick').classList.toggle('hidden', lobby); $('bTrouble').classList.toggle('hidden', lobby); $('bLoot').classList.toggle('hidden', lobby);
+  set('bKick', c.kick);
+  const monSel = si.one >= 0 && zone(si.one) === 'hand' && def(si.one).kd === 'Monster';
+  set('bTrouble', c.trouble && monSel); set('bLoot', c.loot);
+  set('bFight', c.fight); set('bAsk', c.ask || c.cancelAsk); $('bAsk').textContent = c.cancelAsk ? 'Cancel help call' : 'Ask for help';
+  set('bOffer', c.offer); set('bPass', c.pass);
+  // generic "use" button: label depends on what is selected
+  let label = 'Play / equip selected', usable = false;
+  if (si.one >= 0) {
+    const z = zone(si.one), d = def(si.one);
+    if (z === 'eq') { label = 'Unequip ' + d.n; usable = !!(c.end || c.kick || c.trouble || c.loot); }
+    else if (z === 'car') { label = 'Equip ' + d.n; usable = (S.playable || []).includes(si.one); }
+    else if (z === 'hand') {
+      label = (d.kd === 'Spell' ? 'Cast ' : d.kd === 'Item' || d.kd === 'Class' || d.kd === 'Race' ? 'Play ' : 'Play ') + d.n;
+      usable = (S.playable || []).includes(si.one);
+    }
+  }
+  $('bUse').textContent = label; set('bUse', usable);
+  $('sellTot').textContent = si.ids.length ? `(${si.gold}/1000g)` : '(1000g = 1 level)';
+  set('bSell', c.sell && si.ids.length > 0 && si.gold >= 1000 && si.ids.every(id => (def(id).gd || 0) > 0));
+  $('giveTot').textContent = S.need ? `(${si.ids.filter(id => zone(id) === 'hand').length}/${S.need})` : '';
+  set('bGive', c.give && si.ids.length === S.need && si.ids.every(id => zone(id) === 'hand'));
+  set('bEnd', c.end);
+  const hs = si.one >= 0 && zone(si.one) === 'hand';
+  set('bSalve', c.salve && hs); set('bLull', c.lull && hs); set('bPilfer', c.pilfer && hs);
+  set('bFire', c.fire); set('bCharge', c.recharge);
+  $('bFire').classList.toggle('hidden', ED !== 'space'); $('bCharge').classList.toggle('hidden', ED !== 'space');
+}
+
+// ---------------------------------------------------------------- the card table (centre)
+function eqSlots(p) {
+  const by = k => p.eq.filter(id => def(id).sl === k);
+  return {head: by('Head'), armor: by('Armor'), foot: by('Foot'), hands: p.eq.filter(id => ['Hand', 'TwoHand'].includes(def(id).sl)), big: by('Big')};
+}
+function drawTable() {
+  const order = [];
+  if (seated()) for (let k = 1; k < 4; k++) order.push((S.you + k) % 4); else for (let k = 0; k < 4; k++) order.push(k);
+  $('opps').innerHTML = order.filter(i => S.players[i].on).map(i => {
+    const p = S.players[i], e = p.eq.map(id => chipHtml(id, p.spent.includes(id))).join(''), cr = p.car.map(id => chipHtml(id, p.spent.includes(id))).join('');
+    const roles = [p.cls, p.cls2, p.race, p.race2].filter(x => x >= 0).map(x => chipHtml(x)).join('');
+    return `<div class="opp${S.cur === i && S.ph === 1 ? ' turn' : ''}${p.dead ? ' dead' : ''}" style="border-left:6px solid ${PCOL[i]}">
+      <div class="hd">${nmHtml(i)}${p.bot ? ' 🤖' : ''}<span class="lvb">Lv ${p.lvl}</span><span title="strength">⚔️ ${p.str}</span><span title="cards in hand">🃏 ${p.hand}</span>${p.dead ? '<span>💀 dead</span>' : ''}${p.fat ? `<span style="color:#ff9d8c" title="spell fatigue">🔮-${p.fat}</span>` : ''}</div>
+      <div>${roles}${e || '<span class="empty">no gear</span>'}${cr ? '<div style="font-size:12px;color:#cfc8b0">Pack: ' + cr + '</div>' : ''}</div></div>`;
+  }).join('');
+
+  // decks + graveyard
+  let dk = `<div class="deck">${backHtml(true, '🚪<br>' + S.deckD)}<span>Door deck</span><span style="font-size:11px">discard ${S.discD}</span></div>
+            <div class="deck">${backHtml(false, '💰<br>' + S.deckT)}<span>Treasure deck</span><span style="font-size:11px">discard ${S.discT}</span></div>`;
+  if (S.grave) dk += `<div class="deck click" id="graveDeck" title="Click to look at the Graveyard"><div class="mc back" style="background:#2a2140;border-color:#8c6ad0;color:#cbb8ff;cursor:pointer">🪦<br>${S.grave.length}</div><span>Graveyard</span><span style="font-size:11px">click to view</span></div>`;
+  $('decks').innerHTML = dk;
+  if ($('graveDeck')) $('graveDeck').onclick = () => { ov = {type: 'grave'}; drawOverlay(); };
+
+  drawCentre();
+
+  // my equipment slots
+  if (!seated()) { $('mineZone').classList.add('hidden'); return; }
+  $('mineZone').classList.remove('hidden');
+  const me = meP(), sl = eqSlots(me);
+  $('mineTitle').innerHTML = `${nmHtml(S.you)} - your adventurer <span class="lvb">Level ${me.lvl}</span><span>⚔️ strength ${me.str} (level ${me.lvl} + gear ${me.gear}${me.str - me.lvl - me.gear ? ' + abilities ' + (me.str - me.lvl - me.gear) : ''})</span>
+     ${ED === 'wizards' ? `<span class="twistbar">🔮 Spells: hand limit ${me.hl}${me.fat ? ' (fatigue -' + me.fat + ')' : ''}</span>` : ''}`;
+  const slot = (label, id, ph) => `<div class="slot"><div class="sl">${label}</div>${id >= 0 ? cardHtml(id, {spent: def(id).gad ? me.spent.includes(id) : undefined}) : `<div class="ph">${ph}</div>`}</div>`;
+  let h = slot('Class', me.cls, '🎓') + (me.supC >= 0 ? slot('2nd class', me.cls2, '🌓') : '') + slot('Race', me.race, '🧬') + (me.supR >= 0 ? slot('2nd race', me.race2, '🌓') : '');
+  h += slot('Headgear', sl.head[0] ?? -1, '🪖') + slot('Armor', sl.armor[0] ?? -1, '🛡️') + slot('Footgear', sl.foot[0] ?? -1, '👢');
+  // two hand cells; a two-handed item takes both
+  const two = sl.hands.find(id => def(id).sl === 'TwoHand');
+  if (two !== undefined) h += slot('Both hands', two, '✋');
+  else { h += slot('Hand', sl.hands[0] ?? -1, '✋') + slot('Hand', sl.hands[1] ?? -1, '✋'); }
+  if (sl.big.length) sl.big.forEach(id => h += slot('Big' + (def(id).ship ? ' (Ship)' : ''), id, '🐘')); else h += slot('Big item', -1, '🐘');
+  $('slots').innerHTML = h;
+  $('packRow').innerHTML = me.car.length ? '<div class="zt" style="width:100%;margin:6px 0 0">Pack (carried, not equipped - click to select, then Equip)</div>' + me.car.map(id => cardHtml(id, {spent: def(id).gad ? me.spent.includes(id) : undefined})).join('') : '';
+}
+
+// Centre of the table: the lobby, the current door card, or the combat panel
+function drawCentre() {
+  const c = $('centre'), cb = S.cb;
+  if (S.ph === 0) {
+    c.innerHTML = `<div class="zt">Lobby</div><p>${S.players.filter(p => p.on).map((p, i) => esc(p.name)).join(', ') || 'Nobody yet'} - ${S.players.filter(p => p.on).length}/4 seats taken.</p>
+      <p style="color:#cfc8b0">Press <b>Start game</b> (bots fill empty seats). Everyone starts at level 1 with 4 door and 4 treasure cards.</p><div class="twistbar">${E.twist}</div>`;
+    return;
+  }
+  if (!cb) {
+    let h = `<div class="zt">The door</div>`;
+    if (S.face >= 0) {
+      const note = {monster: 'A monster!', curse: 'A curse - it hit ' + (S.players[S.cur] ? nmTxt(S.cur) : '') + ' at once.', hand: 'It goes into ' + nmTxt(S.cur) + "'s hand."}[S.faceNote] || '';
+      h += `<div class="mons">${cardHtml(S.face, {cls: 'big'})}<div style="flex:1;min-width:160px"><p style="font-size:17px;margin:4px 0"><b>${esc(note)}</b></p></div></div>`;
+    } else h += `<p class="empty" style="font-size:16px">${S.cur >= 0 ? nmHtml(S.cur) + ' has not kicked open the door yet.' : ''}</p>`;
+    h += `<div class="twistbar" style="margin-top:8px">${twistLine()}</div>`;
+    c.innerHTML = h; return;
+  }
+  // ---- combat panel ----
+  const win = cb.win, stage = ['Preparing - add cards, ask for help', 'Reaction window - everyone may interfere or pass', 'Running away!'][cb.stage];
+  const helper = cb.helper >= 0 ? ` + ${nmHtml(cb.helper)} <small>(helper, takes ${cb.helperTr} treasure${cb.helperTr === 1 ? '' : 's'})</small>` : '';
+  let h = `<div class="zt">⚔️ Fight: ${nmHtml(cb.fighter)}${helper}</div>
+    <div class="mons">${cb.mons.map((m, i) => cardHtml(m, {cls: 'big'})).join('')}${cb.enh.map(m => cardHtml(m, {cls: ''})).join('')}</div>
+    <div class="vs"><div class="side ${win ? 'good' : 'bad'}">🛡️ ${cb.hp}<small>heroes: ${cb.fs}${cb.helper >= 0 ? ' + ' + cb.hs : ''}${cb.pb ? ' + ' + cb.pb + ' cards' : ''}</small></div>
+      <span>VS</span>
+      <div class="side ${win ? 'bad' : 'good'}">👹 ${cb.mp}<small>monster: ${cb.monLv.join(' + ')}${cb.enhB ? (cb.enhB > 0 ? ' + ' : ' ') + cb.enhB : ''}${cb.mm ? ' - ' + cb.mm : ''}</small></div></div>
+    <div class="stage">${esc(stage)}${cb.stage === 1 ? ' (' + cb.winLeft + 's)' : ''} - prediction: <span style="color:${win ? '#7be9a0' : '#ff8a80'}">${win ? 'heroes win' : 'heroes lose'}</span></div>
+    <div style="font-size:15px">Reward: <b>+${cb.lv} level${cb.lv > 1 ? 's' : ''}</b>, <b>${cb.tr} treasure${cb.tr === 1 ? '' : 's'}</b>${cb.plunder ? ' <span class="chip">⚓ Plunder +1</span>' : ''}</div>
+    <div>${cb.chips.map(x => `<span class="chip">${esc(x)}</span>`).join('')}</div>`;
+  if (cb.autoEsc.length) h += `<div class="chip">💨 will escape automatically: ${cb.autoEsc.map(nmTxt).map(esc).join(', ')}</div>`;
+  // offers of help: the fighter can accept one
+  if (cb.asked) {
+    h += `<div class="zt" style="margin-top:8px">🙋 ${nmHtml(cb.fighter)} asks for help</div>`;
+    h += cb.offers.length ? cb.offers.map(o => `<div class="offer">${nmHtml(o.s)} wants <b>${o.n}</b> of the ${cb.tr} treasures ${S.you === cb.fighter ? `<button data-accept="${o.s}">Accept</button>` : ''}</div>`).join('') : '<div class="empty">No offers yet...</div>';
+  }
+  if (cb.stage === 1) h += `<div class="empty">Passed: ${cb.passed.map(nmTxt).map(esc).join(', ') || 'nobody yet'}</div>`;
+  c.innerHTML = h;
+  c.querySelectorAll('[data-accept]').forEach(b => b.onclick = () => send({t: 'accept', seat: +b.dataset.accept}));
+}
+// Edition twist reminder line shown on the table
+function twistLine() {
+  if (ED === 'undead') return `🪦 Graveyard: ${S.grave ? S.grave.length : 0} cards. Kill an Undead to loot one.`;
+  if (ED === 'space') return '⚡ Gadgets: fire once per fight, then recharge by discarding a card.';
+  if (ED === 'pirates') return '⚓ Win a fight with a Ship equipped to plunder 1 extra treasure. Beware sea monsters!';
+  if (ED === 'wizards') return '🔮 Cast one spell per fight; each cast lowers your hand size until your next turn.';
+  return 'Classic Munchkin: kick doors, fight, run, loot.';
+}
+
+function drawLog() {
+  const el = $('log'), atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 30;
+  el.innerHTML = S.log.map(l => `<div>${colourNames(l)}</div>`).join('');
+  if (atBottom) el.scrollTop = el.scrollHeight;
+}
+function drawChat() {
+  if (S.solo || !S.chat) return;
+  const el = $('chatLog'), atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 30;
+  el.innerHTML = S.chat.map(x => `<div><b style="color:${PCOL[x.s] || '#bbb'}">${esc(x.n)}</b>: ${esc(x.m)}</div>`).join('');
+  if (atBottom) el.scrollTop = el.scrollHeight;
+}
+
+// ---------------------------------------------------------------- overlays
+function showOv(html) { $('obox').innerHTML = html; $('overlay').classList.remove('hidden'); }
+function hideOv() { $('overlay').classList.add('hidden'); }
+function drawOverlay() {
+  if (!S) return hideOv();
+  if (S.ph === 2) {
+    showOv(`<h2>🏆 ${esc(nmTxt(S.winner))} wins!</h2><p>${S.winner === S.you ? 'Congratulations - you are the ultimate munchkin!' : 'Better luck next time.'}</p>
+      <div class="row">${seated() ? '<button id="again" class="gold">Play again</button>' : ''}<button class="alt" id="ovLeave">Leave</button></div>`);
+    if ($('again')) $('again').onclick = () => send({t: 'again'});
+    $('ovLeave').onclick = () => ws && ws.close();
+    return;
+  }
+  // a pending loot / graveyard pick for me beats everything else
+  if (S.pend && S.pend.seat === S.you) {
+    const p = S.pend;
+    showOv(`<h2>${p.kind === 'loot' ? '💀 Loot the body' : '🪦 Graveyard'}</h2><p>${p.kind === 'loot' ? 'Pick ONE card. You pick in level order; the rest is discarded.' : `Take a card from the Graveyard (${p.left} pick${p.left === 1 ? '' : 's'} left).`}</p>
+      <div class="pool">${p.pool.map(id => cardHtml(id)).join('')}</div>
+      ${p.kind === 'grave' ? '<div class="row"><button class="alt" id="skipPick">Skip</button></div>' : ''}`);
+    $('obox').querySelectorAll('[data-c]').forEach(el => { el.onclick = () => send({t: 'pick', card: +el.dataset.c}); });
+    if ($('skipPick')) $('skipPick').onclick = () => send({t: 'skip'});
+    return;
+  }
+  if (!ov) return hideOv();
+  if (ov.type === 'rules') {
+    showOv(`<h2>Quick rules - ${esc(E.name)}</h2><div style="text-align:left;max-width:640px;font-size:15px;line-height:1.45">
+      <p><b>Goal:</b> be the first to level 10 - the last level must come from killing a monster.</p>
+      <p><b>Turn:</b> (1) Kick open the door. A monster starts a fight; a curse hits you; anything else goes to your hand.
+      (2) No monster? <i>Look for trouble</i> (play a monster from hand) or <i>Loot the room</i> (draw a door card). (3) End turn: hand limit 5 - give extra cards to the lowest-level player.</p>
+      <p><b>Fight:</b> level + gear + cards must be <i>more</i> than the monster. Others may help (you share treasure) or interfere (enhancers, wandering monsters). Lose = roll a die, 5+ escapes; otherwise suffer the Bad Stuff (death = lose everything except class/race).</p>
+      <p><b>Sell</b> cards worth 1000 gold for a level (never to 10). Slots: 1 headgear, 1 armor, 1 footgear, 2 hands, 1 Big item.</p>
+      <p>${E.twist}</p></div><div class="row"><button class="alt" id="ovClose">Close</button></div>`);
+    $('ovClose').onclick = () => { ov = null; drawOverlay(); };
+  } else if (ov.type === 'grave') {
+    showOv(`<h2>🪦 The Graveyard</h2><p>${(S.grave || []).length} cards. Defeat an Undead monster to take one.</p><div class="pool">${(S.grave || []).map(id => cardHtml(id, {cls: 'sm'})).join('') || '<span class="empty">Empty</span>'}</div><div class="row"><button class="alt" id="ovClose">Close</button></div>`);
+    $('obox').querySelectorAll('[data-c]').forEach(el => el.onclick = null);
+    $('ovClose').onclick = () => { ov = null; drawOverlay(); };
+  } else if (ov.type === 'target') {
+    // choose a victim (curse) or a mark (pilfer)
+    const list = S.players.map((p, i) => ({p, i})).filter(x => x.i !== S.you && x.p.on && !x.p.dead && (ov.need !== 'car' || x.p.car.length));
+    showOv(`<h2>${esc(ov.title)}</h2><p>${esc(ov.text)}</p><div class="row">${list.map(x => `<button data-t="${x.i}" style="border:3px solid ${PCOL[x.i]}">${esc(x.p.name)} (Lv ${x.p.lvl})</button>`).join('') || '<span class="empty">Nobody can be targeted.</span>'}</div>
+      <div class="row"><button class="alt" id="ovClose">Cancel</button></div>`);
+    $('obox').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { ov.go(+b.dataset.t); ov = null; drawOverlay(); });
+    $('ovClose').onclick = () => { ov = null; drawOverlay(); };
+  } else if (ov.type === 'wander') {
+    const mons = S.hand.filter(id => def(id).kd === 'Monster');
+    showOv(`<h2>Add a monster</h2><p>Choose a monster from your hand to join the fight.</p><div class="pool">${mons.map(id => cardHtml(id)).join('') || '<span class="empty">No monsters in hand.</span>'}</div><div class="row"><button class="alt" id="ovClose">Cancel</button></div>`);
+    $('obox').querySelectorAll('[data-c]').forEach(el => el.onclick = () => { send({t: 'play', card: ov.card, with: +el.dataset.c}); ov = null; sel.clear(); drawOverlay(); });
+    $('ovClose').onclick = () => { ov = null; drawOverlay(); };
+  } else if (ov.type === 'offer') {
+    const T = S.cb ? S.cb.tr : 0;
+    showOv(`<h2>Offer help</h2><p>You add your strength to ${esc(nmTxt(S.cb.fighter))}'s. How many of the ${T} treasures do you want in return?</p>
+      <div class="row">${Array.from({length: T + 1}, (_, n) => `<button data-n="${n}">${n}</button>`).join('')}</div><div class="row"><button class="alt" id="ovClose">Cancel</button></div>`);
+    $('obox').querySelectorAll('[data-n]').forEach(b => b.onclick = () => { send({t: 'offer', n: +b.dataset.n}); ov = null; drawOverlay(); });
+    $('ovClose').onclick = () => { ov = null; drawOverlay(); };
+  } else hideOv();
+}
+
+// ---------------------------------------------------------------- user input
+// click a card (hand / equipped / pack) to select it; double-click to use it directly
+document.addEventListener('click', e => {
+  const el = e.target.closest('#game [data-c]');
+  if (!el || !S) return;
+  const id = +el.dataset.c;
+  if (!zone(id)) return;
+  if (sel.has(id)) sel.delete(id); else sel.add(id);
+  render();
+});
+document.addEventListener('dblclick', e => {
+  const el = e.target.closest('#game [data-c]');
+  if (!el || !S) return;
+  const id = +el.dataset.c; if (!zone(id)) return;
+  sel = new Set([id]); useSelected();
+});
+
+// Use the single selected card: equip / play / cast / unequip. Curses and wandering monsters ask for more info.
+function useSelected() {
+  const {one} = selInfo(); if (one < 0) return;
+  const z = zone(one), d = def(one);
+  if (z === 'eq') { send({t: 'unequip', card: one}); sel.clear(); return render(); }
+  if (d.kd === 'Curse') { ov = {type: 'target', title: 'Curse whom?', text: d.n + ': ' + d.bd, go: t => { send({t: 'play', card: one, target: t}); sel.clear(); }}; return drawOverlay(); }
+  if (d.kd === 'Wander') { ov = {type: 'wander', card: one}; return drawOverlay(); }
+  if (d.kd === 'Monster') { if (can().trouble) { send({t: 'trouble', card: one}); sel.clear(); } else toast('Monsters are played with "Look for trouble".'); return render(); }
+  send({t: 'play', card: one}); if (d.kd !== 'Spell') sel.clear(); render();
+}
+$('bStart').onclick = () => send({t: 'start'});
+$('bSit').onclick = () => send({t: 'sit'});
+$('bKick').onclick = () => send({t: 'kick'});
+$('bTrouble').onclick = () => { const {one} = selInfo(); send({t: 'trouble', card: one}); sel.clear(); render(); };
+$('bLoot').onclick = () => send({t: 'loot'});
+$('bFight').onclick = () => send({t: 'fight'});
+$('bAsk').onclick = () => send({t: can().cancelAsk ? 'cancelask' : 'ask'});
+$('bOffer').onclick = () => { ov = {type: 'offer'}; drawOverlay(); };
+$('bPass').onclick = () => send({t: 'pass'});
+$('bUse').onclick = useSelected;
+$('bSell').onclick = () => { send({t: 'sell', cards: [...sel]}); sel.clear(); render(); };
+$('bGive').onclick = () => { send({t: 'give', cards: [...sel]}); sel.clear(); render(); };
+$('bEnd').onclick = () => { send({t: 'end'}); sel.clear(); };
+$('bSalve').onclick = () => { send({t: 'ability', a: 'salve', card: selInfo().one}); sel.clear(); render(); };
+$('bLull').onclick = () => { send({t: 'ability', a: 'lull', card: selInfo().one}); sel.clear(); render(); };
+$('bPilfer').onclick = () => { const card = selInfo().one; ov = {type: 'target', need: 'car', title: 'Pilfer from whom?', text: 'Roll 4+ to steal a random carried item (fail: lose a level).', go: t => { send({t: 'ability', a: 'pilfer', card, target: t}); sel.clear(); }}; drawOverlay(); };
+// Fire: the selected equipped gadget, otherwise the first charged equipped one
+$('bFire').onclick = () => {
+  const me = meP(), {one} = selInfo();
+  const g = one >= 0 && me.eq.includes(one) && def(one).gad ? one : me.eq.find(id => def(id).gad && !me.spent.includes(id));
+  if (g === undefined) return toast('No charged gadget equipped.');
+  send({t: 'ability', a: 'fire', gadget: g});
+};
+// Recharge: spent gadget (selected, else first) paid with the selected hand card (Engineers recharge one per turn free)
+$('bCharge').onclick = () => {
+  const me = meP(), ids = [...sel];
+  const g = ids.find(id => def(id).gad && me.spent.includes(id)) ?? [...me.eq, ...me.car].find(id => def(id).gad && me.spent.includes(id));
+  const card = ids.find(id => zone(id) === 'hand') ?? -1;
+  if (g === undefined) return toast('No gadget needs recharging.');
+  send({t: 'ability', a: 'recharge', gadget: g, card}); sel.clear(); render();
+};
+$('rulesBtn').onclick = () => { ov = {type: 'rules'}; drawOverlay(); };
+$('leaveBtn').onclick = () => { if (!S || S.ph !== 1 || !seated() || confirm('Leave the game? A bot will take your seat.')) ws && ws.close(); };
+$('chatIn').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.value.trim()) { send({t: 'chat', m: e.target.value}); e.target.value = ''; }
+});
+</script>
+<script>
+/* ===========================================================================
+   Display size controls (same pattern as the Catan pages). A floating "Size" button (bottom-left,
+   only while a game is open) opens three sliders: centre table size, cards & icons (right column),
+   chat & log size. Values are saved in this browser (localStorage) and applied as CSS variables.
+   =========================================================================== */
+(() => {
+  const SZ = {tz: +(localStorage.getItem('mkTz') || 1), ui: +(localStorage.getItem('mkUi') || 1), side: +(localStorage.getItem('mkSide') || 1)};
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:10px;bottom:10px;z-index:40;font:13px Segoe UI,Arial,sans-serif;color:#eee';
+  box.innerHTML = `<div id="szPanel" style="display:none;background:rgba(30,18,8,.92);border:1px solid #8a5a2b;border-radius:10px;padding:10px 12px;margin-bottom:6px;width:220px">
+      <label>Card table size <b id="szTv"></b><input id="szT" type="range" min="60" max="170" step="5" style="width:100%"></label>
+      <label style="display:block;margin-top:8px">Cards &amp; icons (right) <b id="szUv"></b><input id="szU" type="range" min="60" max="160" step="5" style="width:100%"></label>
+      <label style="display:block;margin-top:8px">Chat &amp; game log <b id="szSv"></b><input id="szS" type="range" min="70" max="200" step="5" style="width:100%"></label>
+      <button id="szReset" style="margin-top:8px;font:inherit;padding:4px 10px;border:0;border-radius:6px;background:#4a525c;color:#fff;cursor:pointer">Reset</button></div>
+    <button id="szBtn" style="font:inherit;font-weight:600;padding:7px 12px;border:0;border-radius:8px;background:rgba(0,0,0,.6);color:#ffd76a;cursor:pointer">🔍 Size</button>`;
+  document.body.appendChild(box);
+  const g = id => document.getElementById(id);
+  function apply(save) {
+    const r = document.documentElement.style;
+    r.setProperty('--tz', SZ.tz); r.setProperty('--ui', SZ.ui); r.setProperty('--side', SZ.side);
+    g('szT').value = Math.round(SZ.tz * 100); g('szTv').textContent = Math.round(SZ.tz * 100) + '%';
+    g('szU').value = Math.round(SZ.ui * 100); g('szUv').textContent = Math.round(SZ.ui * 100) + '%';
+    g('szS').value = Math.round(SZ.side * 100); g('szSv').textContent = Math.round(SZ.side * 100) + '%';
+    if (save) { localStorage.setItem('mkTz', SZ.tz); localStorage.setItem('mkUi', SZ.ui); localStorage.setItem('mkSide', SZ.side); }
+  }
+  g('szBtn').onclick = () => { const p = g('szPanel'); p.style.display = p.style.display === 'none' ? 'block' : 'none'; };
+  g('szT').oninput = e => { SZ.tz = +e.target.value / 100; apply(true); };
+  g('szU').oninput = e => { SZ.ui = +e.target.value / 100; apply(true); };
+  g('szS').oninput = e => { SZ.side = +e.target.value / 100; apply(true); };
+  g('szReset').onclick = () => { SZ.tz = 1; SZ.ui = 1; SZ.side = 1; apply(true); };
+  apply(false);
+  setInterval(() => { const gm = g('game'); box.style.display = gm && !gm.classList.contains('hidden') ? 'block' : 'none'; }, 400);
+})();
+</script>
+<script>
+/* ===========================================================================
+   Dice-roll announcement. Whenever ANYONE rolls (escape rolls, pilfering) the server bumps S.rollSeq.
+   A banner appears with the roller's name, a tumbling die that settles on the result, and what it means.
+   It fades out by itself and never blocks clicks (pointer-events:none). Works the same for humans and bots.
+   =========================================================================== */
+(() => {
+  const el = document.createElement('div');
+  el.style.cssText = 'position:fixed;left:50%;top:30%;transform:translate(-50%,-50%) scale(.7);z-index:60;pointer-events:none;opacity:0;' +
+    'transition:opacity .25s,transform .25s;text-align:center;background:rgba(20,12,4,.9);border:3px solid #ffd76a;border-radius:20px;' +
+    'padding:14px 30px 16px;box-shadow:0 14px 44px rgba(0,0,0,.75);color:#fff;font-family:Georgia,serif;min-width:240px';
+  document.body.appendChild(el);
+  const face = n => String.fromCharCode(0x267F + n);                  // Unicode die faces U+2680..2685
+  const dieBox = (n, extra) => `<span style="display:inline-block;width:78px;height:78px;line-height:78px;margin:0 6px;border-radius:14px;background:#fbf7ec;color:#222;font-size:64px;box-shadow:0 3px 8px rgba(0,0,0,.6);${extra || ''}">${face(n)}</span>`;
+  let last = null, tumble = 0, hide = 0;
+  setInterval(() => {
+    if (typeof S === 'undefined' || !S) { last = null; return; }
+    if (S.rollSeq === undefined) return;
+    if (last === null) { last = S.rollSeq; return; }                    // first snapshot after joining: don't replay an old roll
+    if (S.rollSeq === last) return;
+    last = S.rollSeq;
+    if (!S.dice || !S.dice[0]) return;
+    const who = S.players[S.rollBy] || {name: '?'}, col = PCOL[S.rollBy] || '#ffd76a', d = S.dice[0];
+    const nm = String(who.name).replace(/[<>&]/g, '');
+    const head = `<div style="font-size:20px;margin-bottom:8px"><span style="color:${col};font-weight:800">${nm}</span> rolls the die…</div>`;
+    clearInterval(tumble); clearTimeout(hide);
+    el.style.opacity = 1; el.style.transform = 'translate(-50%,-50%) scale(1)';
+    let frames = 0;
+    tumble = setInterval(() => {   // ~0.7 s of tumbling random faces, then the real result
+      if (++frames < 9) { el.innerHTML = head + dieBox(1 + Math.floor(Math.random() * 6), 'transform:rotate(' + (Math.random() * 30 - 15) + 'deg)'); return; }
+      clearInterval(tumble);
+      el.innerHTML = `<div style="font-size:20px;margin-bottom:8px"><span style="color:${col};font-weight:800">${nm}</span> rolled</div>` + dieBox(d) +
+        `<div style="font-size:22px;font-weight:800;margin-top:6px;color:${d >= 5 ? '#7be9a0' : '#ff8a80'}">${d >= 5 ? '5+ : escape!' : 'needs 5+ to escape (4+ to pilfer)'}</div>`;
+      hide = setTimeout(() => { el.style.opacity = 0; el.style.transform = 'translate(-50%,-50%) scale(.7)'; }, 2600);
+    }, 80);
+  }, 150);
+})();
+</script>
+</body>
+</html>
+
