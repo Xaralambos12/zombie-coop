@@ -1,4 +1,4 @@
-﻿using System.Net.WebSockets;
+using System.Net.WebSockets;
 using System.Text.Json;
 using TichuGame;   // reuses TClient (per-connection send queue)
 
@@ -138,6 +138,7 @@ sealed class ExplorersPiratesTable
         ShipCost = { 1, 0, 1, 0, 0 }, SettlerCost = { 1, 0, 1, 1, 0 }, CrewCost = { 0, 0, 1, 0, 1 };
 
     readonly object _lock = new();
+    int _rollSeq, _rollBy;   // counts dice rolls (and who rolled) so clients can announce every roll, even two identical ones in a row
     readonly EpPl[] P = { new(), new(), new(), new() };
     readonly List<TClient> _spec = new();
     readonly bool _solo;
@@ -639,7 +640,7 @@ sealed class ExplorersPiratesTable
     string? Roll(int p)
     {
         var e = Turn(p, Sub.Roll); if (e != null) return e;
-        _d1 = _rng.Next(1, 7); _d2 = _rng.Next(1, 7);
+        _d1 = _rng.Next(1, 7); _d2 = _rng.Next(1, 7); _rollSeq++; _rollBy = p;
         int n = _d1 + _d2;
         Log($"{P[p].Name} rolled {n}.");
         if (n == 7)
@@ -1324,7 +1325,7 @@ sealed class ExplorersPiratesTable
             you = v,
             cur = _cur,
             solo = _solo,
-            dice = new[] { _d1, _d2 },
+            dice = new[] { _d1, _d2 }, rollSeq = _rollSeq, rollBy = _rollBy,
             kind = Enumerable.Range(0, NH).Select(h => _rev[h] ? _kind[h] : Hid),    // face-down tiles are never revealed to clients
             res = Enumerable.Range(0, NH).Select(h => _rev[h] ? _res[h] : -1),
             num = Enumerable.Range(0, NH).Select(h => _rev[h] ? _num[h] : 0),
@@ -1354,7 +1355,7 @@ sealed class ExplorersPiratesTable
             discardNeed = v < 4 && _ph == Ph.Play && _sub == Sub.Discard ? _discard[v] : 0,
             winner = _winner,
             log = _log.TakeLast(14),
-            chat = _solo ? null : _chat.Select(x => new { n = x.N, m = x.M })
+            chat = _solo ? null : _chat.Select(x => new { n = x.N, m = x.M, s = x.Seat })
         });
     }
 }

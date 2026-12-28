@@ -118,6 +118,7 @@ sealed class TradersBarbariansTable
     static readonly int[] ScnTarget = { 11, 12, 12, 10, 12 };      // victory points needed per scenario
 
     readonly object _lock = new();
+    int _rollSeq, _rollBy;   // counts dice rolls (and who rolled) so clients can announce every roll, even two identical ones in a row
     readonly TbPl[] P = { new(), new(), new(), new() };
     readonly List<TClient> _spec = new();
     readonly bool _solo;
@@ -610,7 +611,7 @@ sealed class TradersBarbariansTable
     string? Roll(int p)
     {
         var e = Turn(p, Sub.Roll); if (e != null) return e;
-        _d1 = _rng.Next(1, 7); _d2 = _rng.Next(1, 7);
+        _d1 = _rng.Next(1, 7); _d2 = _rng.Next(1, 7); _rollSeq++; _rollBy = p;
         int n = _d1 + _d2;
         Log($"{P[p].Name} rolled {n}.");
         if (n == 7)
@@ -1600,7 +1601,7 @@ sealed class TradersBarbariansTable
             scnName = ScnNames[(int)_scn],
             target = Target,
             canPick = _ph == Ph.Lobby && !_solo && v < 4 && v == FirstHuman(),
-            dice = new[] { _d1, _d2 },
+            dice = new[] { _d1, _d2 }, rollSeq = _rollSeq, rollBy = _rollBy,
             hexRes = _hexRes,
             hexNum = _hexNum,
             robber = _robber,
@@ -1633,7 +1634,7 @@ sealed class TradersBarbariansTable
             deck = _deck.Count,
             winner = _winner,
             log = _log.TakeLast(14),
-            chat = _solo ? null : _chat.Select(x => new { n = x.N, m = x.M })
+            chat = _solo ? null : _chat.Select(x => new { n = x.N, m = x.M, s = x.Seat })
         });
     }
 }

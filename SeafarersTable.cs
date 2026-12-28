@@ -1,4 +1,4 @@
-﻿using System.Net.WebSockets;
+using System.Net.WebSockets;
 using System.Text.Json;
 using TichuGame;   // reuses TClient (per-connection send queue)
 
@@ -242,6 +242,7 @@ sealed class SeafarersTable
     static readonly int[] RoadCost = { 1, 1, 0, 0, 0 }, ShipCost = { 1, 0, 1, 0, 0 }, SettleCost = { 1, 1, 1, 1, 0 }, CityCost = { 0, 0, 0, 2, 3 }, DevCost = { 0, 0, 1, 1, 1 };
 
     readonly object _lock = new();
+    int _rollSeq, _rollBy;   // counts dice rolls (and who rolled) so clients can announce every roll, even two identical ones in a row
     readonly SfPl[] P = { new(), new(), new(), new() };
     readonly List<TClient> _spec = new();
     readonly bool _solo;
@@ -773,7 +774,7 @@ sealed class SeafarersTable
     string? Roll(int p)
     {
         var e = Turn(p, Sub.Roll); if (e != null) return e;
-        _d1 = _rng.Next(1, 7); _d2 = _rng.Next(1, 7);
+        _d1 = _rng.Next(1, 7); _d2 = _rng.Next(1, 7); _rollSeq++; _rollBy = p;
         int n = _d1 + _d2;
         Log($"{P[p].Name} rolled {n}.");
         if (n == 7)
@@ -1378,7 +1379,7 @@ sealed class SeafarersTable
             you = v,
             cur = _cur,
             solo = _solo,
-            dice = new[] { _d1, _d2 },
+            dice = new[] { _d1, _d2 }, rollSeq = _rollSeq, rollBy = _rollBy,
             hexRes = _hexRes,
             hexNum = _hexNum,
             robber = _robber,
@@ -1412,7 +1413,7 @@ sealed class SeafarersTable
             deck = _deck.Count,
             winner = _winner,
             log = _log.TakeLast(14),
-            chat = _solo ? null : _chat.Select(x => new { n = x.N, m = x.M })
+            chat = _solo ? null : _chat.Select(x => new { n = x.N, m = x.M, s = x.Seat })
         });
     }
 }

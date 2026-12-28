@@ -95,6 +95,7 @@ sealed class CitiesKnightsTable
         C_Medicine = 16, C_Irrigation = 17, C_Mining = 18, C_Printer = 19, C_Smith = 20, C_RoadBuild = 21;
 
     readonly object _lock = new();
+    int _rollSeq, _rollBy;   // counts dice rolls (and who rolled) so clients can announce every roll, even two identical ones in a row
     readonly CkPl[] P = { new(), new(), new(), new() };
     readonly List<TClient> _spec = new();
     readonly bool _solo;
@@ -756,7 +757,7 @@ sealed class CitiesKnightsTable
         _d1 = _forceD1 > 0 ? _forceD1 : _rng.Next(1, 7);
         _d2 = _forceD2 > 0 ? _forceD2 : _rng.Next(1, 7);
         _forceD1 = _forceD2 = 0;
-        _ev = _rng.Next(0, 6);
+        _ev = _rng.Next(0, 6); _rollSeq++; _rollBy = p;
         int n = _d1 + _d2;
         Log($"{P[p].Name} rolled {n} ({_d1}+{_d2}), event: {EventName(_ev)}.");
 
@@ -1495,7 +1496,7 @@ sealed class CitiesKnightsTable
             you = v,
             cur = _cur,
             solo = _solo,
-            dice = new[] { _d1, _d2, _ev },
+            dice = new[] { _d1, _d2, _ev }, rollSeq = _rollSeq, rollBy = _rollBy,
             hexRes = _hexRes,
             hexNum = _hexNum,
             robber = _robber,
@@ -1538,7 +1539,7 @@ sealed class CitiesKnightsTable
             decks = _decks.Select(d => d.Count),
             winner = _winner,
             log = _log.TakeLast(14),
-            chat = _solo ? null : _chat.Select(x => new { n = x.N, m = x.M })
+            chat = _solo ? null : _chat.Select(x => new { n = x.N, m = x.M, s = x.Seat })
         });
     }
 }
