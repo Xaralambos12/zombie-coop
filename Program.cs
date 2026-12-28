@@ -127,6 +127,38 @@ app.Map("/ws/catan", async ctx =>
     finally { cts.Cancel(); }
 });
 
+// ---- Munchkin: base game + 4 original expansions. Each edition id has its own 3 shared tables (plus private solo tables). ----
+var mkEditions = new[] { "base", "undead", "space", "pirates", "wizards" };
+var mkTables = mkEditions.ToDictionary(e => e, e => Enumerable.Range(0, 3).Select(_ => new MunchkinGame.MunchkinTable(false, e)).ToArray());
+foreach (var arr in mkTables.Values) foreach (var t in arr) _ = t.RunAsync(app.Lifetime.ApplicationStopping);
+
+foreach (var (edition, arr) in mkTables)
+{
+    var tables = arr;   // captured per edition for the lobby list endpoint
+    app.MapGet($"/api/munchkin/{edition}/tables", () => Results.Json(tables.Select((t, i) => t.Info(i + 1))));
+}
+
+app.Map("/ws/munchkin", async ctx =>
+{
+    if (!ctx.WebSockets.IsWebSocketRequest) { ctx.Response.StatusCode = 400; return; }
+    string ed = ctx.Request.Query["edition"].ToString();
+    if (!mkTables.ContainsKey(ed)) ed = "base";
+    bool solo = ctx.Request.Query["mode"] == "solo";
+    using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
+    if (!solo)
+    {
+        int.TryParse(ctx.Request.Query["table"], out int no);
+        await mkTables[ed][Math.Clamp(no, 1, 3) - 1].HandleClientAsync(ws, ctx.RequestAborted);
+        return;
+    }
+    // Solo: a private table whose bot loop lives only as long as this connection
+    var table = new MunchkinGame.MunchkinTable(true, ed);
+    using var cts = CancellationTokenSource.CreateLinkedTokenSource(app.Lifetime.ApplicationStopping);
+    _ = table.RunAsync(cts.Token);
+    try { await table.HandleClientAsync(ws, ctx.RequestAborted); }
+    finally { cts.Cancel(); }
+});
+
 // ---- Catan: Seafarers (separate game): 3 shared tables + private solo tables ----
 var sfTables = Enumerable.Range(0, 3).Select(_ => new CatanSeafarers.SeafarersTable(solo: false)).ToArray();
 foreach (var t in sfTables) _ = t.RunAsync(app.Lifetime.ApplicationStopping);
