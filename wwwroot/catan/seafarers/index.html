@@ -36,7 +36,7 @@
   .rules{font-size:12.5px;text-align:left;color:#c7b79c;line-height:1.5;margin:0;padding-left:18px}
 
   /* ---- game layout: board on the left, control panel on the right ---- */
-  #game{display:grid;grid-template-columns:230px minmax(0,1fr) calc(400px * var(--ui,1));gap:12px;padding:44px 12px 12px;max-width:1750px;margin:0 auto}
+  #game{display:grid;grid-template-columns:calc(230px * var(--side,1)) minmax(0,1fr) calc(400px * var(--ui,1));gap:12px;padding:44px 12px 12px;max-width:1750px;margin:0 auto}
   /* wooden frame around the sea, like the box-lid frame of the real board */
   #boardWrap{background:#1b5f8c;border-radius:14px;border:14px solid #7a4a22;border-image:none;padding:0;align-self:start;overflow:auto;max-height:calc(100vh - 56px);
     box-shadow:inset 0 0 0 3px #4a2d12,inset 0 0 18px rgba(0,0,0,.6),0 10px 30px rgba(0,0,0,.6)}
@@ -114,6 +114,7 @@
   #log{font-size:13.5px} #chatLog{font-size:14px}
   .rbtn{font-size:28px;padding:10px 14px}
   #panel{zoom:var(--ui,1)}   /* driven by the Size > Cards & icons slider */
+  #leftCol{zoom:var(--side,1)}   /* driven by the Size > Chat & game log slider */
 </style>
 </head>
 <body>
@@ -203,7 +204,7 @@ const DEV  = ['Knight', 'Victory Point', 'Road Building', 'Year of Plenty', 'Mon
 const SC = 54;                                                        // pixels per board unit
 
 // ---- display size settings (saved per browser): board width multiplier and number-token scale ----
-const SIZE = {board: +(localStorage.getItem('catanBoard') || 1), tok: +(localStorage.getItem('catanTok') || 1.3), ui: +(localStorage.getItem('catanUi') || 1)};
+const SIZE = {board: +(localStorage.getItem('catanBoard') || 1), tok: +(localStorage.getItem('catanTok') || 1.3), ui: +(localStorage.getItem('catanUi') || 1), side: +(localStorage.getItem('catanSide') || 1)};
 // SVG transform that scales a number token around its own centre (x, y)
 const tokScale = (x, y) => `translate(${x} ${y}) scale(${SIZE.tok}) translate(${-x} ${-y})`;const GOLD = 5, DESERT = 6, SEA = 7;                                  // special hex codes
 
@@ -397,8 +398,8 @@ function drawBoard() {
           <g filter="url(#sh)"><path d="M ${lx - 17} ${ly + 3} L ${lx + 17} ${ly + 3} L ${lx + 11} ${ly + 12} L ${lx - 11} ${ly + 12} Z" fill="#8a5a2b" stroke="#4a2d12" stroke-width="1.5"/>
           <polygon points="${lx},${ly - 17} ${lx},${ly + 2} ${lx + 13},${ly + 2}" fill="#fbf7ec" stroke="#888" stroke-width="1"/>
           <rect x="${lx - 1}" y="${ly - 17}" width="2" height="20" fill="#4a2d12"/></g>
-          <rect x="${lx - 19}" y="${ly + 13}" width="38" height="14" rx="7" fill="#f3e6c4" stroke="#7a6a40" stroke-width="1.5"/>
-          <text x="${lx}" y="${ly + 24}" font-size="10" font-weight="700" text-anchor="middle" fill="#222">${t === 5 ? '3:1' : '2:1 ' + EM[t]}</text>`;
+          <g transform="${tokScale(lx, ly + 13)}"><rect x="${lx - 19}" y="${ly + 13}" width="38" height="14" rx="7" fill="#f3e6c4" stroke="#7a6a40" stroke-width="1.5"/>
+          <text x="${lx}" y="${ly + 24}" font-size="10" font-weight="700" text-anchor="middle" fill="#222">${t === 5 ? '3:1' : '2:1 ' + EM[t]}</text></g>`;   // harbour label scales with the Number size slider
   });
 
   // 3. roads (wooden bars) and ships (boats), drawn on their edges
@@ -559,7 +560,7 @@ function drawPanel() {
   const lg = $('log'), atEnd = lg.scrollHeight - lg.scrollTop - lg.clientHeight < 30;
   lg.innerHTML = S.log.map(esc).join('<br>'); if (atEnd) lg.scrollTop = lg.scrollHeight;
   $('chatBox').classList.toggle('hidden', !S.chat);
-  if (S.chat) { const el = $('chatLog'); el.innerHTML = S.chat.map(c => `<div><b style="color:${c.s >= 0 && c.s < 4 ? PCOL[c.s] : '#aab3ae'}">${esc(c.n)}:</b> ${esc(c.m)}</div>`).join(''); el.scrollTop = el.scrollHeight; }
+  if (S.chat) { const el = $('chatLog'); el.innerHTML = S.chat.map(c => `<div><b style="color:${(i => i >= 0 && i < 4 ? PCOL[i] : '#aab3ae')(c.s !== undefined ? c.s : S.players.findIndex(p => p.name === c.n))}">${esc(c.n)}:</b> ${esc(c.m)}</div>`).join(''); el.scrollTop = el.scrollHeight; }
 }
 
 // Development cards: playable ones are buttons; ones bought this turn are shown greyed out
@@ -725,6 +726,7 @@ $('chatIn').addEventListener('keydown', e => {
       <label>Board size <b id="szBv"></b><input id="szB" type="range" min="70" max="170" step="5" style="width:100%"></label>
       <label style="display:block;margin-top:8px">Number size <b id="szTv"></b><input id="szT" type="range" min="80" max="200" step="5" style="width:100%"></label>
       <label style="display:block;margin-top:8px">Cards &amp; icons <b id="szUv"></b><input id="szU" type="range" min="70" max="150" step="5" style="width:100%"></label>
+      <label style="display:block;margin-top:8px">Chat &amp; game log <b id="szSv"></b><input id="szS" type="range" min="70" max="200" step="5" style="width:100%"></label>
       <button id="szReset" style="margin-top:8px;font:inherit;padding:4px 10px;border:0;border-radius:6px;background:#4a525c;color:#fff;cursor:pointer">Reset</button></div>
     <button id="szBtn" style="font:inherit;font-weight:600;padding:7px 12px;border:0;border-radius:8px;background:rgba(0,0,0,.6);color:#ffd76a;cursor:pointer">🔍 Size</button>`;
   document.body.appendChild(box);
@@ -737,17 +739,73 @@ $('chatIn').addEventListener('keydown', e => {
     g('szT').value = Math.round(SIZE.tok * 100);   g('szTv').textContent = Math.round(SIZE.tok * 100) + '%';
     document.documentElement.style.setProperty('--ui', SIZE.ui);   // scale of the right panel: cards, dice, icons, buttons
     g('szU').value = Math.round(SIZE.ui * 100);   g('szUv').textContent = Math.round(SIZE.ui * 100) + '%';
-    if (save) { localStorage.setItem('catanBoard', SIZE.board); localStorage.setItem('catanTok', SIZE.tok); localStorage.setItem('catanUi', SIZE.ui); }
+    document.documentElement.style.setProperty('--side', SIZE.side);   // scale of the left column: game log + chat
+    g('szS').value = Math.round(SIZE.side * 100);   g('szSv').textContent = Math.round(SIZE.side * 100) + '%';
+    if (save) { localStorage.setItem('catanBoard', SIZE.board); localStorage.setItem('catanTok', SIZE.tok); localStorage.setItem('catanUi', SIZE.ui); localStorage.setItem('catanSide', SIZE.side); }
     try { if (S && geo) drawBoard(); } catch {}
   }
   g('szBtn').onclick = () => { const p = g('szPanel'); p.style.display = p.style.display === 'none' ? 'block' : 'none'; };
   g('szB').oninput = e => { SIZE.board = +e.target.value / 100; apply(true); };
   g('szT').oninput = e => { SIZE.tok = +e.target.value / 100; apply(true); };
   g('szU').oninput = e => { SIZE.ui = +e.target.value / 100; apply(true); };
-  g('szReset').onclick = () => { SIZE.board = 1; SIZE.tok = 1.3; SIZE.ui = 1; apply(true); };
+  g('szS').oninput = e => { SIZE.side = +e.target.value / 100; apply(true); };
+  g('szReset').onclick = () => { SIZE.board = 1; SIZE.tok = 1.3; SIZE.ui = 1; SIZE.side = 1; apply(true); };
   apply(false);
   // hide the control on the menu screen; show it once the game board is visible
   setInterval(() => { const gm = g('game'); box.style.display = gm && !gm.classList.contains('hidden') ? 'block' : 'none'; }, 400);
+})();
+</script>
+<script>
+/* ===========================================================================
+   Dice-roll announcement. Whenever ANYONE rolls (the server bumps S.rollSeq), a banner
+   appears over the board with the roller's name, tumbling dice that settle on the result,
+   and the total. It fades out by itself and never blocks clicks (pointer-events:none).
+   Detection polls the latest snapshot, so it works the same for humans and bots.
+   =========================================================================== */
+(() => {
+  const el = document.createElement('div');
+  el.style.cssText = 'position:fixed;left:50%;top:30%;transform:translate(-50%,-50%) scale(.7);z-index:60;pointer-events:none;opacity:0;' +
+    'transition:opacity .25s,transform .25s;text-align:center;background:rgba(20,12,4,.9);border:3px solid #ffd76a;border-radius:20px;' +
+    'padding:14px 30px 16px;box-shadow:0 14px 44px rgba(0,0,0,.75);color:#fff;font-family:Georgia,serif;min-width:260px';
+  document.body.appendChild(el);
+
+  const face = n => String.fromCharCode(0x267F + n);                  // Unicode die faces U+2680..2685
+  const dieBox = (n, extra) => `<span style="display:inline-block;width:78px;height:78px;line-height:78px;margin:0 6px;border-radius:14px;background:#fbf7ec;color:#222;` +
+    `font-size:64px;box-shadow:0 3px 8px rgba(0,0,0,.6);${extra || ''}">${face(n)}</span>`;
+  let last = null, tumble = 0, hide = 0;
+
+  setInterval(() => {
+    if (typeof S === 'undefined' || !S) { last = null; return; }          // not in a game: forget the old counter
+    if (S.rollSeq === undefined) return;
+    if (last === null) { last = S.rollSeq; return; }                      // first snapshot after joining: don't replay an old roll
+    if (S.rollSeq === last) return;
+    last = S.rollSeq;
+    if (!S.dice || !S.dice[0]) return;
+
+    const who = S.players[S.rollBy] || {name: '?'}, col = (typeof PCOL !== 'undefined' && PCOL[S.rollBy]) || '#ffd76a';
+    const d1 = S.dice[0], d2 = S.dice[1], total = d1 + d2, ev = S.dice.length > 2 ? S.dice[2] : null;
+    // Cities & Knights also has an event die (0-2 = barbarian ship, 3-5 = a coloured city gate)
+    const evHtml = ev === null ? '' : ev < 3 ? `<span style="display:inline-block;width:78px;height:78px;line-height:78px;margin:0 6px;border-radius:14px;background:#222;font-size:44px;box-shadow:0 3px 8px rgba(0,0,0,.6)">⛵</span>`
+      : `<span style="display:inline-block;width:78px;height:78px;line-height:78px;margin:0 6px;border-radius:14px;background:${ev === 5 ? '#e6c84a' : ev === 4 ? '#3fa14a' : '#3f86e0'};font-size:44px;box-shadow:0 3px 8px rgba(0,0,0,.6)">🏰</span>`;
+    const head = `<div style="font-size:20px;margin-bottom:8px"><span style="color:${col};font-weight:800">${String(who.name).replace(/[<>&]/g, '')}</span> rolls…</div>`;
+
+    clearInterval(tumble); clearTimeout(hide);
+    el.style.opacity = 1; el.style.transform = 'translate(-50%,-50%) scale(1)';
+    // ~0.7 s of tumbling random faces, then the real result
+    let frames = 0;
+    tumble = setInterval(() => {
+      if (++frames < 9) {
+        el.innerHTML = head + dieBox(1 + Math.floor(Math.random() * 6), 'transform:rotate(' + (Math.random() * 30 - 15) + 'deg)') +
+          dieBox(1 + Math.floor(Math.random() * 6), 'transform:rotate(' + (Math.random() * 30 - 15) + 'deg)');
+        return;
+      }
+      clearInterval(tumble);
+      el.innerHTML = `<div style="font-size:20px;margin-bottom:8px"><span style="color:${col};font-weight:800">${String(who.name).replace(/[<>&]/g, '')}</span> rolled</div>` +
+        dieBox(d1) + dieBox(d2) + evHtml +
+        `<div style="font-size:44px;font-weight:800;margin-top:6px;color:${total === 7 ? '#ff6b5f' : '#ffd76a'}">${total}${total === 7 ? ' - the robber!' : ''}</div>`;
+      hide = setTimeout(() => { el.style.opacity = 0; el.style.transform = 'translate(-50%,-50%) scale(.7)'; }, 3200);
+    }, 80);
+  }, 150);
 })();
 </script>
 </body>
