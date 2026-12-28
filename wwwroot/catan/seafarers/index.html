@@ -36,11 +36,11 @@
   .rules{font-size:12.5px;text-align:left;color:#c7b79c;line-height:1.5;margin:0;padding-left:18px}
 
   /* ---- game layout: board on the left, control panel on the right ---- */
-  #game{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:12px;padding:44px 12px 12px;max-width:1350px;margin:0 auto}
+  #game{display:grid;grid-template-columns:230px minmax(0,1fr) 340px;gap:12px;padding:44px 12px 12px;max-width:1750px;margin:0 auto}
   /* wooden frame around the sea, like the box-lid frame of the real board */
-  #boardWrap{background:#1b5f8c;border-radius:14px;border:14px solid #7a4a22;border-image:none;padding:0;align-self:start;overflow:hidden;
+  #boardWrap{background:#1b5f8c;border-radius:14px;border:14px solid #7a4a22;border-image:none;padding:0;align-self:start;overflow:auto;max-height:calc(100vh - 56px);
     box-shadow:inset 0 0 0 3px #4a2d12,inset 0 0 18px rgba(0,0,0,.6),0 10px 30px rgba(0,0,0,.6)}
-  #board{width:100%;height:auto;max-height:calc(100vh - 70px);display:block}
+  #board{width:calc(100% * var(--bz,1));height:auto;display:block}
   #panel{display:flex;flex-direction:column;gap:8px;min-width:0}
   .box{background:rgba(30,18,8,.72);border:1px solid #8a5a2b;border-radius:12px;padding:8px 10px;box-shadow:0 2px 8px rgba(0,0,0,.4)}
   #status{font-weight:700;color:#ffd76a;min-height:22px}
@@ -94,6 +94,13 @@
   .spot{cursor:pointer;animation:pulse 1.1s infinite alternate}
   @keyframes pulse{from{opacity:.45}to{opacity:1}}
   @media (max-width:900px){#game{grid-template-columns:1fr}}
+
+  /* ---- three-column layout: log + chat on the left, board in the middle, controls on the right ---- */
+  #leftCol{display:flex;flex-direction:column;gap:8px;min-width:0;align-self:start;position:sticky;top:44px}
+  #leftCol .boxt{font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#cdb98f;margin-bottom:4px}
+  #leftCol #log{max-height:calc(100vh - 330px);min-height:140px;font-size:12.5px}
+  #leftCol #chatLog{max-height:26vh;min-height:70px}
+  @media (max-width:1000px){#game{grid-template-columns:1fr}#boardWrap{order:1}#panel{order:2}#leftCol{order:3;position:static}#leftCol #log{max-height:200px}}
 </style>
 </head>
 <body>
@@ -126,6 +133,11 @@
 </div>
 
 <div id="game" class="hidden">
+  <!-- left column: game log and chat (moved out of the right-hand panel) -->
+  <div id="leftCol">
+    <div class="box"><div class="boxt">Game log</div><div id="log"></div></div>
+    <div class="box" id="chatBox"><div class="boxt">Chat</div><div id="chatLog"></div><input id="chatIn" maxlength="120" placeholder="Chat - press Enter"></div>
+  </div>
   <div id="boardWrap"><svg id="board"></svg></div>
   <div id="panel">
     <div class="box"><div id="status"></div></div>
@@ -153,8 +165,6 @@
       </div>
     </div>
     <div class="box" id="offerBox"></div>
-    <div class="box"><div id="log"></div></div>
-    <div class="box" id="chatBox"><div id="chatLog"></div><input id="chatIn" maxlength="120" placeholder="Chat - press Enter"></div>
     <div class="row" style="margin:0"><button class="alt" id="leaveBtn">Leave game</button></div>
   </div>
 </div>
@@ -178,7 +188,11 @@ const EM   = ['🌲', '🧱', '🐑', '🌾', '⛰️'];
 const PCOL = ['#e0443e', '#3f86e0', '#f2f2f2', '#f09a2a'];             // player colours by seat
 const DEV  = ['Knight', 'Victory Point', 'Road Building', 'Year of Plenty', 'Monopoly'];
 const SC = 54;                                                        // pixels per board unit
-const GOLD = 5, DESERT = 6, SEA = 7;                                  // special hex codes
+
+// ---- display size settings (saved per browser): board width multiplier and number-token scale ----
+const SIZE = {board: +(localStorage.getItem('catanBoard') || 1), tok: +(localStorage.getItem('catanTok') || 1.3)};
+// SVG transform that scales a number token around its own centre (x, y)
+const tokScale = (x, y) => `translate(${x} ${y}) scale(${SIZE.tok}) translate(${-x} ${-y})`;const GOLD = 5, DESERT = 6, SEA = 7;                                  // special hex codes
 
 // Enum values mirrored from the server (SeafarersTable.cs)
 const PH = {LOBBY: 0, SETUP: 1, PLAY: 2, OVER: 3};
@@ -354,10 +368,10 @@ function drawBoard() {
     const n = S.hexNum[i];
     if (n) {   // cardboard number token with probability dots (6 and 8 in red, like the real game)
       const hot = n === 6 || n === 8, pips = 6 - Math.abs(7 - n);
-      h += `<g filter="url(#sh)"><circle cx="${cx}" cy="${cy}" r="16.5" fill="#f4e7bd" stroke="#a88f50" stroke-width="2"/>
+      h += `<g transform="${tokScale(cx, cy)}"><g filter="url(#sh)"><circle cx="${cx}" cy="${cy}" r="16.5" fill="#f4e7bd" stroke="#a88f50" stroke-width="2"/>
             <circle cx="${cx}" cy="${cy}" r="13.5" fill="none" stroke="#cdb67a" stroke-width=".8"/></g>
             <text x="${cx}" y="${cy + 4}" font-size="${hot ? 17 : 15}" font-weight="800" font-family="Georgia,serif" text-anchor="middle" fill="${hot ? '#c8261f' : '#2a2418'}">${n}</text>
-            <text x="${cx}" y="${cy + 12}" font-size="7" text-anchor="middle" fill="${hot ? '#c8261f' : '#5a4a28'}">${'•'.repeat(pips)}</text>`;
+            <text x="${cx}" y="${cy + 12}" font-size="7" text-anchor="middle" fill="${hot ? '#c8261f' : '#5a4a28'}">${'•'.repeat(pips)}</text></g>`;
     }
   });
 
@@ -497,13 +511,13 @@ function drawPanel() {
     $('vpLine').textContent = `Your points: ${S.myVp} ★ (of 12)`;
     // dice use the Unicode die faces (U+2680..2685)
     const face = n => String.fromCharCode(0x267F + n);
-    $('dice').innerHTML = S.dice[0] ? `<div class="die">${face(S.dice[0])}</div><div class="die">${face(S.dice[1])}</div>` : '';
+    $('dice').innerHTML = S.dice[0] ? `<div class="die">${face(S.dice[0])}</div><div class="die">${face(S.dice[1])}</div>` : '<div class="die" style="opacity:.25">&#9856;</div><div class="die" style="opacity:.25">&#9856;</div>';   // greyed placeholders before the first roll
     drawDevCards();
   }
 
   // action buttons
   const main = myTurn() && S.ph === PH.PLAY && S.sub === SUB.MAIN && !S.freeRoads;
-  $('actions').classList.toggle('hidden', !seated() || S.ph !== PH.PLAY);
+  $('actions').classList.toggle('hidden', !seated());   // always visible once seated; each button is disabled until it can be used
   $('rollBtn').disabled = !(myTurn() && S.ph === PH.PLAY && S.sub === SUB.ROLL);
   $('roadBtn').disabled = !(main && S.canRoad.length);
   $('shipBtn').disabled = !(main && S.canShip.length);
@@ -532,7 +546,7 @@ function drawPanel() {
   const lg = $('log'), atEnd = lg.scrollHeight - lg.scrollTop - lg.clientHeight < 30;
   lg.innerHTML = S.log.map(esc).join('<br>'); if (atEnd) lg.scrollTop = lg.scrollHeight;
   $('chatBox').classList.toggle('hidden', !S.chat);
-  if (S.chat) { const el = $('chatLog'); el.innerHTML = S.chat.map(c => `<div><b>${esc(c.n)}:</b> ${esc(c.m)}</div>`).join(''); el.scrollTop = el.scrollHeight; }
+  if (S.chat) { const el = $('chatLog'); el.innerHTML = S.chat.map(c => `<div><b style="color:${c.s >= 0 && c.s < 4 ? PCOL[c.s] : '#aab3ae'}">${esc(c.n)}:</b> ${esc(c.m)}</div>`).join(''); el.scrollTop = el.scrollHeight; }
 }
 
 // Development cards: playable ones are buttons; ones bought this turn are shown greyed out
@@ -684,6 +698,40 @@ $('leaveBtn').onclick = () => { if (!S || !playing() || !seated() || confirm('Le
 $('chatIn').addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.value.trim()) { send({t: 'chat', m: e.target.value}); e.target.value = ''; }
 });
+</script>
+<script>
+/* ===========================================================================
+   Display size controls. A small "Size" button (bottom-left, only while a game is open)
+   opens two sliders: board size and number-token size. The choice is saved in this
+   browser (localStorage) and applied by redrawing the board with the new SIZE values.
+   =========================================================================== */
+(() => {
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:10px;bottom:10px;z-index:40;font:13px Segoe UI,Arial,sans-serif;color:#eee';
+  box.innerHTML = `<div id="szPanel" style="display:none;background:rgba(30,18,8,.92);border:1px solid #8a5a2b;border-radius:10px;padding:10px 12px;margin-bottom:6px;width:210px">
+      <label>Board size <b id="szBv"></b><input id="szB" type="range" min="70" max="170" step="5" style="width:100%"></label>
+      <label style="display:block;margin-top:8px">Number size <b id="szTv"></b><input id="szT" type="range" min="80" max="200" step="5" style="width:100%"></label>
+      <button id="szReset" style="margin-top:8px;font:inherit;padding:4px 10px;border:0;border-radius:6px;background:#4a525c;color:#fff;cursor:pointer">Reset</button></div>
+    <button id="szBtn" style="font:inherit;font-weight:600;padding:7px 12px;border:0;border-radius:8px;background:rgba(0,0,0,.6);color:#ffd76a;cursor:pointer">🔍 Size</button>`;
+  document.body.appendChild(box);
+  const g = id => document.getElementById(id);
+
+  // Push the current SIZE values into the UI + page, then redraw the board if a game is on screen
+  function apply(save) {
+    document.documentElement.style.setProperty('--bz', SIZE.board);   // the board's width multiplier (see CSS: #board)
+    g('szB').value = Math.round(SIZE.board * 100); g('szBv').textContent = Math.round(SIZE.board * 100) + '%';
+    g('szT').value = Math.round(SIZE.tok * 100);   g('szTv').textContent = Math.round(SIZE.tok * 100) + '%';
+    if (save) { localStorage.setItem('catanBoard', SIZE.board); localStorage.setItem('catanTok', SIZE.tok); }
+    try { if (S && geo) drawBoard(); } catch {}
+  }
+  g('szBtn').onclick = () => { const p = g('szPanel'); p.style.display = p.style.display === 'none' ? 'block' : 'none'; };
+  g('szB').oninput = e => { SIZE.board = +e.target.value / 100; apply(true); };
+  g('szT').oninput = e => { SIZE.tok = +e.target.value / 100; apply(true); };
+  g('szReset').onclick = () => { SIZE.board = 1; SIZE.tok = 1.3; apply(true); };
+  apply(false);
+  // hide the control on the menu screen; show it once the game board is visible
+  setInterval(() => { const gm = g('game'); box.style.display = gm && !gm.classList.contains('hidden') ? 'block' : 'none'; }, 400);
+})();
 </script>
 </body>
 </html>
